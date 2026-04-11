@@ -1,0 +1,55 @@
+import '../core/utils/date_utils.dart';
+
+/// Cobrança SaaS MasterPalm no documento `empresas/{id}` — campo `saasBilling`.
+/// Separado do Mercado Pago operacional do tenant.
+class SaasBilling {
+  const SaasBilling({
+    this.planoContrato,
+    this.assinaturaStatus,
+    this.trialInicio,
+    this.trialFim,
+    this.assinaturaExpiraEm,
+    this.filiaisSlotsPagos = 0,
+    this.ownerUserId,
+    this.updatedAt,
+    this.onboardingPlanoPendente = false,
+    this.renovacaoCancelada = false,
+    this.primeiroPagamentoProBonusAplicado = false,
+  });
+
+  final String? planoContrato;
+  final String? assinaturaStatus;
+  final DateTime? trialInicio;
+  final DateTime? trialFim;
+  final DateTime? assinaturaExpiraEm;
+  final int filiaisSlotsPagos;
+  final String? ownerUserId;
+  final DateTime? updatedAt;
+
+  /// Primeiro login após cadastro: usuário ainda não escolheu plano.
+  final bool onboardingPlanoPendente;
+
+  /// Usuário pediu cancelamento da renovação; acesso até [assinaturaExpiraEm].
+  final bool renovacaoCancelada;
+
+  /// Bônus de 7 dias no primeiro pagamento de plano pago (servidor).
+  final bool primeiroPagamentoProBonusAplicado;
+
+  static SaasBilling? fromMap(dynamic raw) {
+    if (raw is! Map) return null;
+    final m = raw.map((k, v) => MapEntry(k.toString(), v));
+    return SaasBilling(
+      planoContrato: m['planoContrato'] as String?,
+      assinaturaStatus: m['assinaturaStatus'] as String?,
+      trialInicio: timestampToDateTime(m['trialInicio']),
+      trialFim: timestampToDateTime(m['trialFim']),
+      assinaturaExpiraEm: timestampToDateTime(m['assinaturaExpiraEm']),
+      filiaisSlotsPagos: (m['filiaisSlotsPagos'] as num?)?.toInt() ?? 0,
+      ownerUserId: m['ownerUserId'] as String?,
+      updatedAt: timestampToDateTime(m['updatedAt']),
+      onboardingPlanoPendente: m['onboardingPlanoPendente'] as bool? ?? false,
+      renovacaoCancelada: m['renovacaoCancelada'] as bool? ?? false,
+      primeiroPagamentoProBonusAplicado: m['primeiroPagamentoProBonusAplicado'] as bool? ?? false,
+    );
+  }
+}

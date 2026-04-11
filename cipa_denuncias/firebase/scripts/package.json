@@ -1,0 +1,20 @@
+{
+  "name": "cipa-firebase-scripts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "npx tsx seed_cipa.ts",
+    "migrate:empresa-id:dry-run": "npx tsx migrar_empresa_id_usuarios_admin.ts --dry-run",
+    "migrate:empresa-id:apply": "npx tsx migrar_empresa_id_usuarios_admin.ts --apply",
+    "migrate:modelo-dono:dry-run": "npx tsx migrar_modelo_dono.ts --dry-run",
+    "migrate:modelo-dono:apply": "npx tsx migrar_modelo_dono.ts --apply"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "google-auth-library": "^9.14.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.5.4"
+  }
+}

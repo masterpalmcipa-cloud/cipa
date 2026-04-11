@@ -1,0 +1,25 @@
+{
+  "projetoEsperado": "masterpalm-cipa",
+  "projetoAtivo": "masterpalm-cipa",
+  "modo": "dry-run",
+  "timestampIso": "2026-04-04T14:24:00.259Z",
+  "totais": {
+    "usuariosAdmin": 1,
+    "jaComEmpresaId": 1,
+    "jaComEmpresaIdEmpresaInexistente": 0,
+    "elegiveisMigracao": 0,
+    "semDadosSuficientes": 0,
+    "puladosEmpresaAlvoInexistente": 0,
+    "atualizadosApply": 0
+  },
+  "detalhes": [
+    {
+      "uid": "010qU5LYEgdOjqzZErhQxGrQci92",
+      "kind": "already_has_empresaId",
+      "empresaIdAtual": "COUuD0dLR6IrAbrSIkHO"
+    }
+  ],
+  "atualizadosUids": [],
+  "ignoradosUids": [],
+  "erros": []
+}

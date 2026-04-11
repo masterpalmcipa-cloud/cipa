@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "339114739022",
+    "project_id": "masterpalm-cipa",
+    "storage_bucket": "masterpalm-cipa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:339114739022:android:3796aa5a9002ac5e588a1f",
+        "android_client_info": {
+          "package_name": "com.masterpalm.cipa"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDq0DhSskjN0gkoQOKQfFB7pVL0tdFayrs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

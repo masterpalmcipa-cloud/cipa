@@ -1,0 +1,12 @@
+{
+  "name": "cipa_denuncias",
+  "private": true,
+  "description": "App Flutter. Scripts Firebase (seed, migração) ficam em firebase/scripts/package.json — use os atalhos abaixo ou cd firebase/scripts.",
+  "scripts": {
+    "deploy:functions:whatsapp-triggers": "npm run build --prefix firebase/functions && firebase deploy --only functions:onDenunciaCreatedWhatsapp --only functions:onPsicoSessaoCreatedWhatsapp",
+    "install:firebase-scripts": "npm install --prefix firebase/scripts",
+    "seed": "npm --prefix firebase/scripts run seed",
+    "migrate:empresa-id:dry-run": "npm --prefix firebase/scripts run migrate:empresa-id:dry-run",
+    "migrate:empresa-id:apply": "npm --prefix firebase/scripts run migrate:empresa-id:apply"
+  }
+}

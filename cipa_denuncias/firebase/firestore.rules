@@ -1,0 +1,583 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function emailVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Dono do produto (mesmo e-mail que Authentication — normalmente minúsculo).
+    function isDonoMasterPalm() {
+      return isSignedIn()
+        && emailVerified()
+        && request.auth.token.email == 'masterpalm26@gmail.com';
+    }
+
+    function donoUpdateUsuarioAdminPermitido() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'nome',
+        'email',
+        'role',
+        'ativo',
+        'empresaId',
+        'empresaIds',
+        'planoContrato',
+        'assinaturaStatus',
+        'trialInicio',
+        'trialFim',
+        'assinaturaExpiraEm',
+        'filiaisSlotsPagos',
+        'updatedAt',
+        'createdAt',
+      ])
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null);
+    }
+
+    // Bloco saasBilling só Cloud Functions / dono MasterPalm (cliente não altera cobrança SaaS).
+    function empresaSaasBillingImutavelParaCliente() {
+      return isDonoMasterPalm()
+        || request.resource.data.get('saasBilling', null) == resource.data.get('saasBilling', null);
+    }
+
+    function adminData() {
+      return get(/databases/$(database)/documents/usuarios_admin/$(request.auth.uid)).data;
+    }
+
+    function adminEmpresaIdField() {
+      let eid = adminData().get('empresaId', '');
+      return eid is string ? eid : '';
+    }
+
+    function legacyAdminEmpresaIds() {
+      let ids = adminData().get('empresaIds', []);
+      return ids is list ? ids : [];
+    }
+
+    function adminIdentityOk() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/usuarios_admin/$(request.auth.uid))
+        && adminData().get('ativo', true) == true;
+    }
+
+    function isActiveAdmin() {
+      return adminIdentityOk() && emailVerified();
+    }
+
+    // Uma empresa por admin: prioriza `empresaId`; documentos legados só com `empresaIds` usam hasAny até migração.
+    function ownsEmpresaTenantMatch(empresaId) {
+      return (adminEmpresaIdField() != '' && adminEmpresaIdField() == empresaId)
+        || (adminEmpresaIdField() == '' && legacyAdminEmpresaIds().hasAny([empresaId]));
+    }
+
+    function ownsEmpresaUnverified(empresaId) {
+      return adminIdentityOk()
+        && !emailVerified()
+        && ownsEmpresaTenantMatch(empresaId);
+    }
+
+    function ownsEmpresa(empresaId) {
+      return isActiveAdmin() && ownsEmpresaTenantMatch(empresaId);
+    }
+
+    function empresaDoc(empresaId) {
+      return get(/databases/$(database)/documents/empresas/$(empresaId)).data;
+    }
+
+    // Público: empresa existe, ativa e slug confere com o enviado na denúncia
+    function empresaValidaParaDenuncia(empresaId, slug) {
+      return exists(/databases/$(database)/documents/empresas/$(empresaId))
+        && empresaDoc(empresaId).ativo == true
+        && empresaDoc(empresaId).slug == slug;
+    }
+
+    function adminRoleField() {
+      return adminData().get('role', 'leitor');
+    }
+
+    function adminPodeEditarCadastroEmpresa() {
+      return isDonoMasterPalm()
+        || adminRoleField() == 'admin'
+        || adminRoleField() == 'dono';
+    }
+
+    function adminPodeEditarOperacaoDenuncia() {
+      return adminRoleField() == 'admin'
+        || adminRoleField() == 'operador'
+        || adminRoleField() == 'dono'
+        || isDonoMasterPalm();
+    }
+
+    // Cliente não pode simular filial paga ativa (ativação só via webhook/backend).
+    function unidadeCreateNaoSimulaFilialPaga(r) {
+      return !(r.get('activationType', '') == 'paid_extra' && r.get('statusFilial', '') == 'ativa');
+    }
+
+    // Sem if/blocks: sintaxe de regras só permite uma expressão por função.
+    function unidadeClienteNaoAtivaFilialExtraViaFirestore(r, o) {
+      let pend = o.get('statusFilial', '') == 'pendente_pagamento'
+        && o.get('activationType', '') == 'paid_extra_pending';
+      return !pend || (
+        r.get('statusFilial', '') != 'ativa'
+        && r.get('activationType', '') != 'paid_extra'
+        && r.get('activatedAt', null) == null
+      );
+    }
+
+    // Núcleo imutável após criação (status/prioridade/observação podem mudar pelo painel).
+    function denunciaNucleoPreservadoParaAdmin() {
+      let r = request.resource.data;
+      let o = resource.data;
+      return r.empresaId == o.empresaId
+        && r.empresaSlug == o.empresaSlug
+        && r.protocolo == o.protocolo
+        && r.mensagem == o.mensagem
+        && r.tipo == o.tipo
+        && r.categoria == o.categoria
+        && r.origemQr == o.origemQr
+        && r.createdAt == o.createdAt
+        && r.nome == o.nome
+        && r.telefone == o.telefone
+        && r.email == o.email
+        && r.local == o.local
+        && r.imagemUrl == o.imagemUrl
+        && r.notificacaoWhatsappStatus == o.notificacaoWhatsappStatus
+        && r.notificacaoWhatsappErro == o.notificacaoWhatsappErro
+        && r.notificacaoWhatsappEnviadoEm == o.notificacaoWhatsappEnviadoEm
+        && r.get('notificacaoEmailStatus', null) == o.get('notificacaoEmailStatus', null)
+        && r.get('notificacaoEmailErro', null) == o.get('notificacaoEmailErro', null)
+        && r.get('notificacaoEmailEnviadoEm', null) == o.get('notificacaoEmailEnviadoEm', null)
+        && r.get('pinSalt', null) == o.get('pinSalt', null)
+        && r.get('pinHash', null) == o.get('pinHash', null)
+        && r.get('unidadeId', null) == o.get('unidadeId', null)
+        && r.get('unidadeNome', null) == o.get('unidadeNome', null)
+        && r.get('emailContatoOpcional', null) == o.get('emailContatoOpcional', null)
+        && r.get('consentimentoResumo', null) == o.get('consentimentoResumo', null)
+        && r.get('consentimentoAceitoEm', null) == o.get('consentimentoAceitoEm', null);
+    }
+
+    function statusDenunciaValido(s) {
+      return s in ['recebida', 'em_analise', 'resolvida', 'arquivada'];
+    }
+
+    // Campos enviados pelo app no create público (toCreateMap) — evita chaves extras arbitrárias.
+    function denunciaCreateKeysPermitidas() {
+      return request.resource.data.keys().hasOnly([
+        'empresaId',
+        'empresaSlug',
+        'protocolo',
+        'tipo',
+        'nome',
+        'telefone',
+        'email',
+        'categoria',
+        'prioridade',
+        'local',
+        'mensagem',
+        'imagemUrl',
+        'status',
+        'observacaoInterna',
+        'origemQr',
+        'notificacaoWhatsappStatus',
+        'notificacaoWhatsappErro',
+        'createdAt',
+        'updatedAt',
+        'pinSalt',
+        'pinHash',
+        'resumoPublico',
+        'unidadeId',
+        'unidadeNome',
+        'emailContatoOpcional',
+        'consentimentoResumo',
+        'consentimentoAceitoEm',
+      ]);
+    }
+
+    // URL de download do Storage (googleapis, domínio .app ou storage.googleapis.com).
+    function urlDownloadFirebaseStorage(url) {
+      return url is string
+        && url.matches('^https://')
+        && (
+          url.matches('https://firebasestorage\\.googleapis\\.com/.*')
+          || url.matches('https://[^/]+\\.firebasestorage\\.app/.*')
+          || url.matches('https://storage\\.googleapis\\.com/.*')
+        );
+    }
+
+    // Trecho codificado como em confirmarUploadAnexoDenuncia (encodeURIComponent do path do objeto).
+    // .* antes evita depender de /v0/b/.../o/ exato; empresaId/denunciaId devem ser seguros para regex (ids Firestore).
+    function imagemUrlDownloadCorrespondeAnexoConfirmado(url, empresaId, denunciaId) {
+      let base = 'denuncias%2F' + empresaId + '%2F' + denunciaId;
+      return url.matches('.*' + base + '\\.jpg\\?.*')
+        || url.matches('.*' + base + '\\.png\\?.*')
+        || url.matches('.*' + base + '\\.webp\\?.*');
+    }
+
+    // Mesma ideia de denunciaImutaveisPreservados, mas sem imagemUrl (muda no anexo) e sem comparar updatedAt.
+    // Não usa affectedKeys: no cliente Web o MapDiff pode reportar chave extra ou tamanho ≠ 1|2 e negar o patch.
+    // Campos opcionais: no Web/SDK, ausente vs null quebra `r.x == o.x`; get(_, null) unifica.
+    function denunciaPreservadaParaPatchPublicoImagem() {
+      let r = request.resource.data;
+      let o = resource.data;
+      return r.empresaId == o.empresaId
+        && r.empresaSlug == o.empresaSlug
+        && r.protocolo == o.protocolo
+        && r.mensagem == o.mensagem
+        && r.tipo == o.tipo
+        && r.categoria == o.categoria
+        && r.prioridade == o.prioridade
+        && r.origemQr == o.origemQr
+        && r.createdAt == o.createdAt
+        && r.get('nome', null) == o.get('nome', null)
+        && r.get('telefone', null) == o.get('telefone', null)
+        && r.get('email', null) == o.get('email', null)
+        && r.get('local', null) == o.get('local', null)
+        && r.status == o.status
+        && r.get('observacaoInterna', null) == o.get('observacaoInterna', null)
+        && r.notificacaoWhatsappStatus == o.notificacaoWhatsappStatus
+        && r.get('notificacaoWhatsappErro', null) == o.get('notificacaoWhatsappErro', null)
+        && r.get('notificacaoWhatsappEnviadoEm', null) == o.get('notificacaoWhatsappEnviadoEm', null)
+        && r.get('notificacaoEmailStatus', null) == o.get('notificacaoEmailStatus', null)
+        && r.get('notificacaoEmailErro', null) == o.get('notificacaoEmailErro', null)
+        && r.get('notificacaoEmailEnviadoEm', null) == o.get('notificacaoEmailEnviadoEm', null)
+        && r.get('pinSalt', null) == o.get('pinSalt', null)
+        && r.get('pinHash', null) == o.get('pinHash', null)
+        && r.get('resumoPublico', null) == o.get('resumoPublico', null)
+        && r.get('unidadeId', null) == o.get('unidadeId', null)
+        && r.get('unidadeNome', null) == o.get('unidadeNome', null)
+        && r.get('emailContatoOpcional', null) == o.get('emailContatoOpcional', null)
+        && r.get('consentimentoResumo', null) == o.get('consentimentoResumo', null)
+        && r.get('consentimentoAceitoEm', null) == o.get('consentimentoAceitoEm', null);
+    }
+
+    function publicPatchSomenteImagemUrl(denunciaId) {
+      let r = request.resource.data;
+      let o = resource.data;
+      let imgAnt = o.get('imagemUrl', null);
+      return (imgAnt == null || imgAnt == '')
+        && r.imagemUrl is string
+        && r.imagemUrl.size() > 30
+        && urlDownloadFirebaseStorage(r.imagemUrl)
+        && imagemUrlDownloadCorrespondeAnexoConfirmado(r.imagemUrl, o.empresaId, denunciaId)
+        && denunciaPreservadaParaPatchPublicoImagem();
+    }
+
+    // Empresas: público lê só ativas. Admin autenticado lê todas — necessário para queries por slug
+    // (ex.: ensureSlugUnique); senão a query falha permission-denied se existir outra empresa inativa com o mesmo slug.
+    match /empresas/{empresaId} {
+      allow read: if resource.data.ativo == true
+        || isDonoMasterPalm()
+        || isActiveAdmin()
+        || ownsEmpresaUnverified(empresaId);
+      allow create: if isActiveAdmin();
+      allow update, delete: if ownsEmpresa(empresaId)
+        && adminPodeEditarCadastroEmpresa()
+        && empresaSaasBillingImutavelParaCliente();
+    }
+
+    // Token / Phone number ID da WhatsApp Cloud API (Meta) — só Cloud Functions.
+    match /empresas/{empresaId}/integracao_whatsapp/{docId} {
+      allow read, write: if false;
+    }
+
+    match /empresas/{empresaId}/unidades/{unidadeId} {
+      allow read: if (exists(/databases/$(database)/documents/empresas/$(empresaId))
+          && get(/databases/$(database)/documents/empresas/$(empresaId)).data.ativo == true
+          && resource.data.ativo == true)
+        || (isActiveAdmin() && ownsEmpresa(empresaId));
+      allow create: if isActiveAdmin()
+        && ownsEmpresa(empresaId)
+        && adminPodeEditarCadastroEmpresa()
+        && unidadeCreateNaoSimulaFilialPaga(request.resource.data);
+      allow update: if isActiveAdmin()
+        && ownsEmpresa(empresaId)
+        && adminPodeEditarCadastroEmpresa()
+        && unidadeClienteNaoAtivaFilialExtraViaFirestore(request.resource.data, resource.data);
+      allow delete: if isActiveAdmin()
+        && ownsEmpresa(empresaId)
+        && adminPodeEditarCadastroEmpresa();
+    }
+
+    // Telemetria/auditoria de segurança — apenas backend (futuro).
+    match /seguranca_audit_logs/{id} {
+      allow read, write: if false;
+    }
+
+    match /empresa_integracoes/{empresaId} {
+      allow read: if isActiveAdmin() && ownsEmpresa(empresaId);
+      allow create, update: if isActiveAdmin()
+        && ownsEmpresa(empresaId)
+        && adminPodeEditarCadastroEmpresa();
+      allow delete: if false;
+    }
+
+    // Histórico de cobranças SaaS MasterPalm — leitura pelo tenant; escrita só backend.
+    match /cobrancas_saas/{id} {
+      allow read: if isActiveAdmin() && ownsEmpresa(resource.data.empresaId);
+      allow create, update, delete: if false;
+    }
+
+    // Idempotência webhook SaaS — sem acesso cliente.
+    match /saas_mp_processed/{id} {
+      allow read, write: if false;
+    }
+
+    // Mercado Pago do tenant (recebimentos) — leitura no painel; escrita via Cloud Functions apenas.
+    match /tenant_mp_public/{empresaId} {
+      allow read: if isActiveAdmin() && ownsEmpresa(empresaId);
+      allow write: if false;
+    }
+
+    // Access token e segredos do Mercado Pago do tenant — apenas backend.
+    match /tenant_mp_secrets/{empresaId} {
+      allow read, write: if false;
+    }
+
+    match /integracao_logs/{id} {
+      allow read: if isActiveAdmin()
+        && ownsEmpresa(resource.data.empresaId);
+      allow write: if false;
+    }
+
+    match /integracao_jobs/{id} {
+      allow read, write: if false;
+    }
+
+    match /denuncias/{denunciaId} {
+      allow read: if isActiveAdmin() && ownsEmpresa(resource.data.empresaId);
+
+      allow create: if request.resource.data.empresaId is string
+        && request.resource.data.empresaSlug is string
+        && request.resource.data.protocolo is string
+        && request.resource.data.mensagem is string
+        && request.resource.data.mensagem.size() >= 10
+        && request.resource.data.mensagem.size() <= 12000
+        && request.resource.data.status == 'recebida'
+        && request.resource.data.notificacaoWhatsappStatus == 'pendente'
+        && request.resource.data.origemQr == 'qr'
+        && request.resource.data.tipo in ['anonima', 'identificada']
+        && request.resource.data.categoria in ['assedio', 'seguranca', 'acidente', 'epi', 'conduta', 'outro']
+        && request.resource.data.prioridade in ['baixa', 'media', 'alta']
+        && empresaValidaParaDenuncia(
+          request.resource.data.empresaId,
+          request.resource.data.empresaSlug
+        )
+        && denunciaCreateKeysPermitidas()
+        && (
+          request.resource.data.tipo != 'identificada'
+          || (
+            request.resource.data.nome is string
+            && request.resource.data.nome.size() > 0
+            && request.resource.data.telefone is string
+            && request.resource.data.telefone.size() > 0
+          )
+        )
+        && (!('observacaoInterna' in request.resource.data) || request.resource.data.observacaoInterna == null)
+        && (!('notificacaoWhatsappErro' in request.resource.data) || request.resource.data.notificacaoWhatsappErro == null)
+        && (!('imagemUrl' in request.resource.data) || request.resource.data.imagemUrl == null)
+        && request.resource.data.pinSalt is string
+        && request.resource.data.pinSalt.size() >= 32
+        && request.resource.data.pinHash is string
+        && request.resource.data.pinHash.matches('^[0-9a-f]{64}$')
+        && (!('resumoPublico' in request.resource.data) || request.resource.data.resumoPublico == null);
+
+      allow update: if (isActiveAdmin()
+          && ownsEmpresa(resource.data.empresaId)
+          && adminPodeEditarOperacaoDenuncia()
+          && denunciaNucleoPreservadoParaAdmin()
+          && statusDenunciaValido(request.resource.data.status)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'observacaoInterna', 'updatedAt', 'resumoPublico', 'prioridade']))
+        || publicPatchSomenteImagemUrl(denunciaId);
+
+      allow delete: if false;
+    }
+
+    match /denuncia_historico/{id} {
+      allow read: if isActiveAdmin()
+        && ownsEmpresa(get(/databases/$(database)/documents/denuncias/$(resource.data.denunciaId)).data.empresaId);
+      allow create: if isActiveAdmin()
+        && ownsEmpresa(get(/databases/$(database)/documents/denuncias/$(request.resource.data.denunciaId)).data.empresaId)
+        && adminPodeEditarOperacaoDenuncia();
+      allow update, delete: if false;
+    }
+
+    match /denuncias_notas_internas/{id} {
+      allow read: if isActiveAdmin()
+        && ownsEmpresa(resource.data.empresaId);
+      allow create: if isActiveAdmin()
+        && ownsEmpresa(request.resource.data.empresaId)
+        && adminPodeEditarOperacaoDenuncia()
+        && request.resource.data.keys().hasOnly([
+          'denunciaId',
+          'empresaId',
+          'texto',
+          'autorUid',
+          'autorNome',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.denunciaId is string
+        && request.resource.data.empresaId is string
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1
+        && request.resource.data.texto.size() <= 8000
+        && request.resource.data.autorUid is string;
+      allow update: if isActiveAdmin()
+        && ownsEmpresa(resource.data.empresaId)
+        && adminPodeEditarOperacaoDenuncia()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['texto', 'updatedAt'])
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1
+        && request.resource.data.texto.size() <= 8000;
+      allow delete: if false;
+    }
+
+    match /logs_envio/{id} {
+      // empresaId é gravado pelo backend em todo log (WhatsApp / e-mail) — leitura sem depender de denúncia.
+      allow read: if isActiveAdmin()
+        && resource.data.empresaId is string
+        && ownsEmpresa(resource.data.empresaId);
+      allow write: if false;
+    }
+
+    function psicoSessaoStatusValido(s) {
+      return s in ['aberta', 'em_atendimento', 'encerrada'];
+    }
+
+    function psicoSessaoCreateValido() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+        'empresaId',
+        'empresaSlug',
+        'status',
+        'denunciaId',
+        'protocolo',
+        'pinSalt',
+        'pinHash',
+        'createdAt',
+        'updatedAt'
+      ])
+        && d.empresaId is string
+        && d.empresaSlug is string
+        && d.status == 'aberta'
+        && empresaValidaParaDenuncia(d.empresaId, d.empresaSlug)
+        && (!('denunciaId' in d) || d.denunciaId == null || d.denunciaId is string)
+        && d.protocolo is string
+        && d.protocolo.size() >= 8
+        && d.protocolo.size() <= 80
+        && d.pinSalt is string
+        && d.pinSalt.size() >= 32
+        && d.pinHash is string
+        && d.pinHash.matches('^[0-9a-f]{64}$');
+    }
+
+    function psicoSessaoImutaveisPreservados() {
+      let r = request.resource.data;
+      let o = resource.data;
+      return r.empresaId == o.empresaId
+        && r.empresaSlug == o.empresaSlug
+        && r.createdAt == o.createdAt
+        && r.get('denunciaId', null) == o.get('denunciaId', null)
+        && r.get('protocolo', null) == o.get('protocolo', null)
+        && r.get('pinSalt', null) == o.get('pinSalt', null)
+        && r.get('pinHash', null) == o.get('pinHash', null);
+    }
+
+    function psicoMsgDenuncianteVisitanteKeysOk() {
+      let k = request.resource.data.keys();
+      return (k.hasOnly(['texto', 'autor', 'createdAt'])
+          || k.hasOnly(['texto', 'autor', 'createdAt', 'canal']))
+        && request.resource.data.autor == 'denunciante'
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1
+        && request.resource.data.texto.size() <= 4000
+        && (!('canal' in request.resource.data)
+            || request.resource.data.canal in ['humano', 'ia']);
+    }
+
+    match /psico_sessoes/{sessionId} {
+      allow get: if resource != null;
+      allow list: if isActiveAdmin() && ownsEmpresa(resource.data.empresaId);
+      allow create: if psicoSessaoCreateValido();
+      // Visitante: o app atualiza só `updatedAt` após enviar mensagem. Mesmo padrão do canal público:
+      // sessão Firebase pode existir (ex.: admin a testar no mesmo browser) — não exigir só auth==null.
+      allow update: if isActiveAdmin()
+        && ownsEmpresa(resource.data.empresaId)
+        && psicoSessaoImutaveisPreservados()
+        && psicoSessaoStatusValido(request.resource.data.status)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        || (
+          (request.auth == null
+            || (request.auth != null
+              && !exists(/databases/$(database)/documents/usuarios_admin/$(request.auth.uid))))
+          && resource.data.status != 'encerrada'
+          && psicoSessaoImutaveisPreservados()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    match /psico_sessoes/{sessionId}/mensagens/{msgId} {
+      allow read: if exists(/databases/$(database)/documents/psico_sessoes/$(sessionId));
+      allow create: if exists(/databases/$(database)/documents/psico_sessoes/$(sessionId))
+        && get(/databases/$(database)/documents/psico_sessoes/$(sessionId)).data.status != 'encerrada'
+        && (
+          ((request.auth == null
+              || (request.auth != null
+                && !exists(/databases/$(database)/documents/usuarios_admin/$(request.auth.uid))))
+            && psicoMsgDenuncianteVisitanteKeysOk())
+          || (isActiveAdmin()
+            && ownsEmpresa(get(/databases/$(database)/documents/psico_sessoes/$(sessionId)).data.empresaId)
+            && psicoMsgDenuncianteVisitanteKeysOk())
+          || (isActiveAdmin()
+            && ownsEmpresa(get(/databases/$(database)/documents/psico_sessoes/$(sessionId)).data.empresaId)
+            && request.resource.data.keys().hasOnly(['texto', 'autor', 'createdAt'])
+            && request.resource.data.autor == 'psicologa'
+            && request.resource.data.texto is string
+            && request.resource.data.texto.size() >= 1
+            && request.resource.data.texto.size() <= 4000)
+        );
+      allow update, delete: if false;
+    }
+
+    match /usuarios_admin/{uid} {
+      allow read: if (isSignedIn() && request.auth.uid == uid) || isDonoMasterPalm();
+
+      // Dono: ajusta planos, papéis e vínculos de qualquer admin.
+      allow update: if (isDonoMasterPalm() && donoUpdateUsuarioAdminPermitido())
+        || (
+          isSignedIn()
+          && request.auth.uid == uid
+          && resource.data.ativo == true
+          && request.resource.data.ativo == resource.data.ativo
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.email == resource.data.email
+          && request.resource.data.nome == resource.data.nome
+          && (
+            (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['empresaIds'])
+              && request.resource.data.empresaIds.hasAll(resource.data.get('empresaIds', []))
+            )
+            || (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['empresaId'])
+              && request.resource.data.empresaId is string
+              && request.resource.data.empresaId.size() > 0
+              && (!('empresaId' in resource.data) || resource.data.get('empresaId', '') == '')
+            )
+          )
+        );
+
+      allow create, delete: if false;
+    }
+
+    match /config/{docId} {
+      allow read, create, update: if isDonoMasterPalm();
+      allow delete: if false;
+    }
+  }
+}

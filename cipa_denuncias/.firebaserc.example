@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "masterpalm-cipa",
+    "cipa": "masterpalm-cipa"
+  }
+}

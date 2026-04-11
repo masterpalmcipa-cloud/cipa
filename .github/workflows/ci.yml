@@ -1,0 +1,66 @@
+# Funciona em dois layouts após o checkout:
+# - Monorepo: raiz do Git contém cipa_denuncias/pubspec.yaml
+# - App só: pubspec.yaml na raiz do repositório
+#
+# Coloque .github na RAIZ do repositório Git.
+
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detectar raiz do app Flutter
+        id: app
+        shell: bash
+        run: |
+          set -e
+          if [ -f cipa_denuncias/pubspec.yaml ]; then
+            echo "root=cipa_denuncias" >> "$GITHUB_OUTPUT"
+            echo "Layout: monorepo (pasta cipa_denuncias)"
+          elif [ -f pubspec.yaml ]; then
+            echo "root=." >> "$GITHUB_OUTPUT"
+            echo "Layout: repositório = app Flutter"
+          else
+            echo "::error::pubspec.yaml não encontrado em ./ nem em cipa_denuncias/. Confira a raiz do Git."
+            exit 1
+          fi
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Flutter — pub get, analyze, test
+        shell: bash
+        run: |
+          set -e
+          cd "${{ steps.app.outputs.root }}"
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Cloud Functions — npm ci e build
+        shell: bash
+        run: |
+          set -e
+          FN="${{ steps.app.outputs.root }}/firebase/functions"
+          if [ ! -f "$FN/package.json" ]; then
+            echo "::warning::Sem firebase/functions neste caminho — etapa ignorada."
+            exit 0
+          fi
+          cd "$FN"
+          npm ci
+          npm run build

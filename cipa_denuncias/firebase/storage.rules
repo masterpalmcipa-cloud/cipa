@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// Compatível com StorageService: denuncias/{empresaId}/{denunciaId}.{ext}
+// e logos em empresas/{empresaId}/...
+// Upload público legítimo: PUT em URL assinada v4 (Admin SDK).
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function fsUserData() {
+      return firestore.get(/databases/(default)/documents/usuarios_admin/$(request.auth.uid)).data;
+    }
+
+    function storageOwnsEmpresa(empresaId) {
+      return fsUserData().empresaId == empresaId;
+    }
+
+    function storageEmailVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    match /denuncias/{empresaId}/{fileName} {
+      allow write: if false;
+      allow read: if request.auth != null
+        && storageEmailVerified()
+        && storageOwnsEmpresa(empresaId);
+    }
+
+    match /empresas/{empresaId}/{allPaths=**} {
+      allow write: if request.auth != null
+        && storageEmailVerified()
+        && storageOwnsEmpresa(empresaId)
+        && request.resource.size < 3 * 1024 * 1024
+        && (
+          request.resource.contentType == 'image/jpeg'
+          || request.resource.contentType == 'image/png'
+          || request.resource.contentType == 'image/webp'
+        );
+      allow read: if true;
+    }
+  }
+}

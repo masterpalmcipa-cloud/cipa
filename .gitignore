@@ -1,0 +1,8 @@
+# Monorepo — raiz
+.DS_Store
+Thumbs.db
+*.log
+
+# Lock na raiz sem package.json correspondente (evita commit acidental)
+/package-lock.json
+/node_modules/
