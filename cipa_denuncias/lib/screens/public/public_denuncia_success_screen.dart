@@ -46,8 +46,8 @@ class PublicDenunciaSuccessScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Guarde o protocolo e o PIN abaixo. Eles permitem acompanhar o andamento '
-                    'sem login e sem expor outros dados.',
+                    'Guarde o protocolo e o PIN em local privado. Eles permitem acompanhar o andamento '
+                    'sem login, sem expor outros dados e sem revelar a denúncia a terceiros que não devam ver o caso.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: scheme.onSurfaceVariant,

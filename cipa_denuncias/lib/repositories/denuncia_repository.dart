@@ -54,6 +54,7 @@ class DenunciaRepository {
     required StatusDenuncia status,
     String? observacaoInterna,
     PrioridadeDenuncia? prioridade,
+    Map<String, DateTime>? etapasStatusEm,
   }) async {
     final data = <String, dynamic>{
       'status': status.firestoreValue,
@@ -63,7 +64,28 @@ class DenunciaRepository {
     if (prioridade != null) {
       data['prioridade'] = prioridade.firestoreValue;
     }
+    if (etapasStatusEm != null && etapasStatusEm.isNotEmpty) {
+      data['etapasStatusEm'] = {
+        for (final e in etapasStatusEm.entries) e.key: Timestamp.fromDate(e.value),
+      };
+    }
     await _col.doc(id).update(data);
+  }
+
+  Future<void> updatePainelCompliance({
+    required String id,
+    String? responsavelAtribuicao,
+    String? complianceRisco,
+    String? decisaoFinal,
+    String? motivoEncerramento,
+  }) async {
+    await _col.doc(id).update({
+      'responsavelAtribuicao': responsavelAtribuicao ?? FieldValue.delete(),
+      'complianceRisco': complianceRisco ?? FieldValue.delete(),
+      'decisaoFinal': decisaoFinal ?? FieldValue.delete(),
+      'motivoEncerramento': motivoEncerramento ?? FieldValue.delete(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   Future<void> updatePrioridade({

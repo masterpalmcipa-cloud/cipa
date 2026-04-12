@@ -26,7 +26,11 @@ const LABEL_PRIORIDADE: Record<string, string> = {
 /** Alinhado ao `StatusDenuncia.labelPt` do app Flutter. */
 const LABEL_STATUS: Record<string, string> = {
   recebida: "Recebida",
+  triagem: "Triagem",
   em_analise: "Em análise",
+  em_investigacao: "Em investigação",
+  aguardando_decisao: "Aguardando decisão",
+  concluida: "Concluída",
   resolvida: "Resolvida",
   arquivada: "Arquivada",
 };

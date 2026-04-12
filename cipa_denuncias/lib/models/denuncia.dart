@@ -37,6 +37,11 @@ class Denuncia {
     this.emailContatoOpcional,
     this.consentimentoResumo,
     this.consentimentoAceitoEm,
+    this.responsavelAtribuicao,
+    this.complianceRisco,
+    this.decisaoFinal,
+    this.motivoEncerramento,
+    this.etapasStatusEm,
   });
 
   final String id;
@@ -77,6 +82,21 @@ class Denuncia {
   final String? consentimentoResumo;
   final DateTime? consentimentoAceitoEm;
 
+  /// Responsável pelo caso (texto livre; histórico de mudanças em [DenunciaHistorico]).
+  final String? responsavelAtribuicao;
+
+  /// Risco de compliance: `baixa` | `media` | `alta` | `critica`.
+  final String? complianceRisco;
+
+  /// Decisão / parecer final resumido (interno).
+  final String? decisaoFinal;
+
+  /// Motivo de arquivamento ou conclusão (interno).
+  final String? motivoEncerramento;
+
+  /// Timestamps da primeira entrada em cada status (chave = [StatusDenuncia.firestoreValue]).
+  final Map<String, DateTime>? etapasStatusEm;
+
   factory Denuncia.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? {};
     return Denuncia(
@@ -112,7 +132,22 @@ class Denuncia {
       emailContatoOpcional: d['emailContatoOpcional'] as String?,
       consentimentoResumo: d['consentimentoResumo'] as String?,
       consentimentoAceitoEm: timestampToDateTime(d['consentimentoAceitoEm']),
+      responsavelAtribuicao: d['responsavelAtribuicao'] as String?,
+      complianceRisco: d['complianceRisco'] as String?,
+      decisaoFinal: d['decisaoFinal'] as String?,
+      motivoEncerramento: d['motivoEncerramento'] as String?,
+      etapasStatusEm: _parseEtapasStatusEm(d['etapasStatusEm']),
     );
+  }
+
+  static Map<String, DateTime>? _parseEtapasStatusEm(dynamic raw) {
+    if (raw is! Map) return null;
+    final out = <String, DateTime>{};
+    raw.forEach((k, v) {
+      final t = timestampToDateTime(v);
+      if (t != null) out[k.toString()] = t;
+    });
+    return out.isEmpty ? null : out;
   }
 
   Map<String, dynamic> toCreateMap() {

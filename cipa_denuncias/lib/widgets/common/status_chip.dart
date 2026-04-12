@@ -17,10 +17,23 @@ class StatusChip extends StatelessWidget {
         bg = scheme.primaryContainer;
         fg = scheme.onPrimaryContainer;
         break;
+      case StatusDenuncia.triagem:
+        bg = scheme.tertiaryContainer;
+        fg = scheme.onTertiaryContainer;
+        break;
       case StatusDenuncia.emAnalise:
         bg = scheme.secondaryContainer;
         fg = scheme.onSecondaryContainer;
         break;
+      case StatusDenuncia.emInvestigacao:
+        bg = scheme.errorContainer.withValues(alpha: 0.55);
+        fg = scheme.onErrorContainer;
+        break;
+      case StatusDenuncia.aguardandoDecisao:
+        bg = scheme.surfaceContainerHigh;
+        fg = scheme.onSurface;
+        break;
+      case StatusDenuncia.concluida:
       case StatusDenuncia.resolvida:
         bg = Colors.green.shade100;
         fg = Colors.green.shade900;

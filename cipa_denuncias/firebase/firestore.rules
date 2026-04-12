@@ -225,8 +225,39 @@ service cloud.firestore {
         && r.get('consentimentoAceitoEm', null) == o.get('consentimentoAceitoEm', null);
     }
 
+    function denunciaCampoTextoOpcionalOk(v, max) {
+      return v == null || (v is string && v.size() <= max);
+    }
+
+    function denunciaComplianceRiscoOk(r) {
+      return !('complianceRisco' in r) || r.complianceRisco == null
+        || r.complianceRisco in ['baixa', 'media', 'alta', 'critica'];
+    }
+
+    function denunciaEtapasStatusEmOk(r) {
+      return !('etapasStatusEm' in r) || r.etapasStatusEm == null
+        || (r.etapasStatusEm is map && r.etapasStatusEm.size() <= 40);
+    }
+
+    function denunciaCamposComplianceOpcionaisOk(r) {
+      return denunciaCampoTextoOpcionalOk(r.get('responsavelAtribuicao', null), 400)
+        && denunciaCampoTextoOpcionalOk(r.get('decisaoFinal', null), 8000)
+        && denunciaCampoTextoOpcionalOk(r.get('motivoEncerramento', null), 8000)
+        && denunciaComplianceRiscoOk(r)
+        && denunciaEtapasStatusEmOk(r);
+    }
+
     function statusDenunciaValido(s) {
-      return s in ['recebida', 'em_analise', 'resolvida', 'arquivada'];
+      return s in [
+        'recebida',
+        'triagem',
+        'em_analise',
+        'em_investigacao',
+        'aguardando_decisao',
+        'concluida',
+        'resolvida',
+        'arquivada'
+      ];
     }
 
     // Campos enviados pelo app no create público (toCreateMap) — evita chaves extras arbitrárias.
@@ -461,8 +492,20 @@ service cloud.firestore {
           && adminPodeEditarOperacaoDenuncia()
           && denunciaNucleoPreservadoParaAdmin()
           && statusDenunciaValido(request.resource.data.status)
+          && denunciaCamposComplianceOpcionaisOk(request.resource.data)
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['status', 'observacaoInterna', 'updatedAt', 'resumoPublico', 'prioridade']))
+            .hasOnly([
+              'status',
+              'observacaoInterna',
+              'updatedAt',
+              'resumoPublico',
+              'prioridade',
+              'responsavelAtribuicao',
+              'complianceRisco',
+              'decisaoFinal',
+              'motivoEncerramento',
+              'etapasStatusEm'
+            ]))
         || publicPatchSomenteImagemUrl(denunciaId);
 
       allow delete: if false;

@@ -25,6 +25,10 @@ class DenunciaExportService {
         'tipo',
         'unidade',
         'local',
+        'responsavel',
+        'risco_compliance',
+        'decisao_final',
+        'motivo_encerramento',
         'resumo_mensagem',
       ],
     ];
@@ -39,6 +43,12 @@ class DenunciaExportService {
         d.tipo == TipoDenuncia.anonima ? 'anonima' : 'identificada',
         d.unidadeNome ?? '',
         d.local ?? '',
+        d.responsavelAtribuicao ?? '',
+        d.complianceRisco != null && d.complianceRisco!.isNotEmpty
+            ? ClassificacaoRiscoCompliance.fromString(d.complianceRisco).labelPt
+            : '',
+        (d.decisaoFinal ?? '').replaceAll('\n', ' '),
+        (d.motivoEncerramento ?? '').replaceAll('\n', ' '),
         resumo.replaceAll('\n', ' '),
       ]);
     }
@@ -63,6 +73,16 @@ class DenunciaExportService {
           pw.SizedBox(height: 8),
           pw.Text('Registrada: ${formatDateTimePt(d.createdAt)}'),
           pw.Text('Status: ${d.status.labelPt} · Prioridade: ${d.prioridade.labelPt}'),
+          if (d.responsavelAtribuicao != null && d.responsavelAtribuicao!.trim().isNotEmpty)
+            pw.Text('Responsável (caso): ${d.responsavelAtribuicao}'),
+          if (d.complianceRisco != null && d.complianceRisco!.isNotEmpty)
+            pw.Text(
+              'Risco: ${ClassificacaoRiscoCompliance.fromString(d.complianceRisco).labelPt}',
+            ),
+          if (d.decisaoFinal != null && d.decisaoFinal!.trim().isNotEmpty)
+            pw.Text('Decisão/parecer: ${d.decisaoFinal}'),
+          if (d.motivoEncerramento != null && d.motivoEncerramento!.trim().isNotEmpty)
+            pw.Text('Motivo encerramento: ${d.motivoEncerramento}'),
           if (d.unidadeNome != null && d.unidadeNome!.isNotEmpty)
             pw.Text('Unidade: ${d.unidadeNome}'),
           if (d.local != null && d.local!.isNotEmpty) pw.Text('Local/setor: ${d.local}'),
@@ -107,6 +127,8 @@ class DenunciaExportService {
         return 'Prioridade';
       case HistoricoDenunciaTipo.mudancaStatus:
         return 'Status';
+      case HistoricoDenunciaTipo.mudancaGovernanca:
+        return 'Governança';
     }
   }
 }

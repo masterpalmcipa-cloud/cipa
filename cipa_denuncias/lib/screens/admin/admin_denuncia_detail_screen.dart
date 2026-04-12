@@ -58,8 +58,13 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
   final _obsCtrl = TextEditingController();
   final _andamentoCtrl = TextEditingController();
   final _novaNotaInternaCtrl = TextEditingController();
+  final _govResponsavelCtrl = TextEditingController();
+  final _govDecisaoCtrl = TextEditingController();
+  final _govMotivoCtrl = TextEditingController();
+  ClassificacaoRiscoCompliance _govRisco = ClassificacaoRiscoCompliance.naoDefinido;
   bool _obsUsuarioEditou = false;
   String? _obsCarregadaParaId;
+  String? _govCarregadaParaId;
   bool _reenviandoWa = false;
   bool _reenviandoEmail = false;
 
@@ -69,8 +74,13 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
     if (oldWidget.denunciaId != widget.denunciaId) {
       _obsUsuarioEditou = false;
       _obsCarregadaParaId = null;
+      _govCarregadaParaId = null;
       _obsCtrl.clear();
       _andamentoCtrl.clear();
+      _govResponsavelCtrl.clear();
+      _govDecisaoCtrl.clear();
+      _govMotivoCtrl.clear();
+      _govRisco = ClassificacaoRiscoCompliance.naoDefinido;
     }
   }
 
@@ -79,6 +89,9 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
     _obsCtrl.dispose();
     _andamentoCtrl.dispose();
     _novaNotaInternaCtrl.dispose();
+    _govResponsavelCtrl.dispose();
+    _govDecisaoCtrl.dispose();
+    _govMotivoCtrl.dispose();
     super.dispose();
   }
 
@@ -145,6 +158,18 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
               setState(() {
                 _obsCarregadaParaId = d.id;
                 _obsCtrl.text = d.observacaoInterna ?? '';
+              });
+            });
+          }
+          if (_govCarregadaParaId != d.id) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              setState(() {
+                _govCarregadaParaId = d.id;
+                _govResponsavelCtrl.text = d.responsavelAtribuicao ?? '';
+                _govDecisaoCtrl.text = d.decisaoFinal ?? '';
+                _govMotivoCtrl.text = d.motivoEncerramento ?? '';
+                _govRisco = ClassificacaoRiscoCompliance.fromString(d.complianceRisco);
               });
             });
           }
@@ -254,10 +279,36 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                               _InfoRow(label: 'Local / setor', value: d.local!),
                             _InfoRow(label: 'Registrada em', value: formatDateTimePt(d.createdAt)),
                             _InfoRow(label: 'Atualizada em', value: formatDateTimePt(d.updatedAt)),
+                            if (d.responsavelAtribuicao != null && d.responsavelAtribuicao!.trim().isNotEmpty)
+                              _InfoRow(label: 'Responsável (caso)', value: d.responsavelAtribuicao!.trim()),
+                            if (d.complianceRisco != null && d.complianceRisco!.trim().isNotEmpty)
+                              _InfoRow(
+                                label: 'Risco (compliance)',
+                                value: ClassificacaoRiscoCompliance.fromString(d.complianceRisco).labelPt,
+                              ),
                           ],
                         ),
                       ),
                     ),
+                    if (d.etapasStatusEm != null && d.etapasStatusEm!.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Linha do tempo de status (1ª entrada em cada etapa)',
+                                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                              ),
+                              const SizedBox(height: 8),
+                              ..._etapasStatusLinhas(d),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Card(
                       color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
@@ -519,32 +570,149 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                         child: const Text('Salvar observações'),
                       ),
                     const SizedBox(height: 24),
-                    Text('Alterar status', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: StatusDenuncia.values.map((s) {
-                        return OutlinedButton(
-                          onPressed: !podeEditar || d.status == s
-                              ? null
-                              : () async {
-                                  final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
-                                  await ref.read(denunciaAdminServiceProvider).alterarStatus(
-                                        atual: d,
-                                        novo: s,
-                                        uid: uid,
-                                        observacaoInterna: _observacaoInternaParaFirestore(),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Governança do caso',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Campos internos para rastreabilidade. O histórico oficial registra alterações.',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _govResponsavelCtrl,
+                              readOnly: !podeEditar,
+                              decoration: const InputDecoration(
+                                labelText: 'Responsável pelo caso',
+                                border: OutlineInputBorder(),
+                                helperText: 'Nome ou papel (texto livre).',
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<ClassificacaoRiscoCompliance>(
+                              // ignore: deprecated_member_use
+                              value: _govRisco,
+                              decoration: const InputDecoration(
+                                labelText: 'Classificação de risco',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: ClassificacaoRiscoCompliance.values
+                                  .map(
+                                    (r) => DropdownMenuItem(
+                                      value: r,
+                                      child: Text(r.labelPt),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: !podeEditar
+                                  ? null
+                                  : (v) {
+                                      if (v != null) setState(() => _govRisco = v);
+                                    },
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _govDecisaoCtrl,
+                              readOnly: !podeEditar,
+                              decoration: const InputDecoration(
+                                labelText: 'Decisão / parecer final (interno)',
+                                border: OutlineInputBorder(),
+                              ),
+                              maxLines: 3,
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _govMotivoCtrl,
+                              readOnly: !podeEditar,
+                              decoration: const InputDecoration(
+                                labelText: 'Motivo de arquivamento ou conclusão (interno)',
+                                border: OutlineInputBorder(),
+                              ),
+                              maxLines: 3,
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                if (podeEditar)
+                                  FilledButton(
+                                    onPressed: () async {
+                                      final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
+                                      await ref.read(denunciaAdminServiceProvider).salvarPainelCompliance(
+                                            atual: d,
+                                            uid: uid,
+                                            responsavelAtribuicao: _govResponsavelCtrl.text,
+                                            risco: _govRisco,
+                                            decisaoFinal: _govDecisaoCtrl.text,
+                                            motivoEncerramento: _govMotivoCtrl.text,
+                                          );
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Dados de governança salvos.')),
                                       );
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('Status: ${s.labelPt}')),
+                                      await _refresh();
+                                    },
+                                    child: const Text('Salvar governança'),
+                                  ),
+                                if (podeEditar && (usuario?.nome ?? '').trim().isNotEmpty)
+                                  OutlinedButton(
+                                    onPressed: () {
+                                      final n = (usuario?.nome ?? '').trim();
+                                      if (n.isEmpty) return;
+                                      setState(() => _govResponsavelCtrl.text = n);
+                                    },
+                                    child: const Text('Assumir com meu nome'),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    Text(
+                      'Alterar status operacional',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<StatusDenuncia>(
+                      // ignore: deprecated_member_use
+                      value: d.status,
+                      decoration: const InputDecoration(
+                        labelText: 'Status',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: StatusDenuncia.values
+                          .map((s) => DropdownMenuItem(value: s, child: Text(s.labelPt)))
+                          .toList(),
+                      onChanged: !podeEditar
+                          ? null
+                          : (nv) async {
+                              if (nv == null || nv == d.status) return;
+                              final uid = ref.read(firebaseAuthProvider).currentUser?.uid ?? '';
+                              await ref.read(denunciaAdminServiceProvider).alterarStatus(
+                                    atual: d,
+                                    novo: nv,
+                                    uid: uid,
+                                    observacaoInterna: _observacaoInternaParaFirestore(),
+                                    observacao: 'Status alterado para "${nv.labelPt}".',
                                   );
-                                  await _refresh();
-                                },
-                          child: Text(s.labelPt),
-                        );
-                      }).toList(),
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Status: ${nv.labelPt}')),
+                              );
+                              await _refresh();
+                            },
                     ),
                     if (podeEditar) ...[
                       const SizedBox(height: 20),
@@ -756,7 +924,23 @@ String _tituloHistoricoLinha(DenunciaHistorico h) {
       return 'Prioridade: ${h.prioridadeAnterior ?? "?"} → ${h.prioridadeNova ?? "?"}';
     case HistoricoDenunciaTipo.mudancaStatus:
       return 'Status: ${h.statusAnterior ?? "?"} → ${h.novoStatus}';
+    case HistoricoDenunciaTipo.mudancaGovernanca:
+      return 'Governança do caso';
   }
+}
+
+List<Widget> _etapasStatusLinhas(Denuncia d) {
+  final m = d.etapasStatusEm;
+  if (m == null || m.isEmpty) return const [];
+  final entries = m.entries.toList()..sort((a, b) => a.value.compareTo(b.value));
+  return entries
+      .map(
+        (e) => _InfoRow(
+          label: StatusDenuncia.fromString(e.key)?.labelPt ?? e.key,
+          value: formatDateTimePt(e.value),
+        ),
+      )
+      .toList();
 }
 
 class _InfoRow extends StatelessWidget {

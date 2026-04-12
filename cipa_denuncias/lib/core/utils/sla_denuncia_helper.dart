@@ -53,14 +53,14 @@ SlaBucketVisual slaBucketParaDenuncia(
   final semMovimento = now.difference(atualizada);
 
   final prioridadeAlta = d.prioridade == PrioridadeDenuncia.alta;
+  final filaEntrada = d.status == StatusDenuncia.recebida || d.status == StatusDenuncia.triagem;
   if (idade.inDays >= thresholds.atrasadaDiasIdade ||
-      (d.status == StatusDenuncia.recebida &&
-          semMovimento.inHours >= thresholds.atrasadaHorasSemMovimentoRecebida) ||
+      (filaEntrada && semMovimento.inHours >= thresholds.atrasadaHorasSemMovimentoRecebida) ||
       (prioridadeAlta && semMovimento.inHours >= 48)) {
     return SlaBucketVisual.atrasada;
   }
   if (semMovimento.inHours >= thresholds.atencaoHorasSemMovimento ||
-      idade.inDays >= 3 && d.status == StatusDenuncia.recebida) {
+      (idade.inDays >= 3 && filaEntrada)) {
     return SlaBucketVisual.atencao;
   }
   return SlaBucketVisual.recente;

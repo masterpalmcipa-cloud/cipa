@@ -6,7 +6,8 @@ import '../core/utils/date_utils.dart';
 enum HistoricoDenunciaTipo {
   mudancaStatus('mudanca_status'),
   andamento('andamento'),
-  mudancaPrioridade('mudanca_prioridade');
+  mudancaPrioridade('mudanca_prioridade'),
+  mudancaGovernanca('mudanca_governanca');
 
   const HistoricoDenunciaTipo(this.firestoreValue);
   final String firestoreValue;

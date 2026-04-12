@@ -81,7 +81,12 @@ enum PrioridadeDenuncia {
 
 enum StatusDenuncia {
   recebida('recebida'),
+  triagem('triagem'),
   emAnalise('em_analise'),
+  emInvestigacao('em_investigacao'),
+  aguardandoDecisao('aguardando_decisao'),
+  concluida('concluida'),
+  /// Legado — preferir [concluida] para novos fluxos.
   resolvida('resolvida'),
   arquivada('arquivada');
 
@@ -96,16 +101,66 @@ enum StatusDenuncia {
     return null;
   }
 
+  /// Ciclo ainda em tratamento (não encerrado nem arquivado).
+  bool get isAbertaCompliance {
+    return this != StatusDenuncia.concluida &&
+        this != StatusDenuncia.resolvida &&
+        this != StatusDenuncia.arquivada;
+  }
+
   String get labelPt {
     switch (this) {
       case StatusDenuncia.recebida:
         return 'Recebida';
+      case StatusDenuncia.triagem:
+        return 'Triagem';
       case StatusDenuncia.emAnalise:
         return 'Em análise';
+      case StatusDenuncia.emInvestigacao:
+        return 'Em investigação';
+      case StatusDenuncia.aguardandoDecisao:
+        return 'Aguardando decisão';
+      case StatusDenuncia.concluida:
+        return 'Concluída';
       case StatusDenuncia.resolvida:
-        return 'Resolvida';
+        return 'Resolvida (legado)';
       case StatusDenuncia.arquivada:
         return 'Arquivada';
+    }
+  }
+}
+
+/// Classificação de risco (governança) — valores estáveis no Firestore.
+enum ClassificacaoRiscoCompliance {
+  naoDefinido(''),
+  baixa('baixa'),
+  media('media'),
+  alta('alta'),
+  critica('critica');
+
+  const ClassificacaoRiscoCompliance(this.firestoreValue);
+  final String firestoreValue;
+
+  static ClassificacaoRiscoCompliance fromString(String? v) {
+    if (v == null || v.isEmpty) return ClassificacaoRiscoCompliance.naoDefinido;
+    for (final e in ClassificacaoRiscoCompliance.values) {
+      if (e.firestoreValue == v) return e;
+    }
+    return ClassificacaoRiscoCompliance.naoDefinido;
+  }
+
+  String get labelPt {
+    switch (this) {
+      case ClassificacaoRiscoCompliance.naoDefinido:
+        return 'Não definido';
+      case ClassificacaoRiscoCompliance.baixa:
+        return 'Baixa';
+      case ClassificacaoRiscoCompliance.media:
+        return 'Média';
+      case ClassificacaoRiscoCompliance.alta:
+        return 'Alta';
+      case ClassificacaoRiscoCompliance.critica:
+        return 'Crítica';
     }
   }
 }

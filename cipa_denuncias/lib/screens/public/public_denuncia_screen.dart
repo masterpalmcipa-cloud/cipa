@@ -311,13 +311,31 @@ class _PublicDenunciaScreenState extends ConsumerState<PublicDenunciaScreen> {
                             height: 1.45,
                           ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Ambiente seguro para registro interno. Você receberá um protocolo ao concluir.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: scheme.outline,
-                          ),
+                    const SizedBox(height: 12),
+                    Card(
+                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Confidencialidade e canal seguro',
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '• Denúncia anônima: não pedimos nome nem contato obrigatório; evite dados que o identifiquem na mensagem, se quiser máximo anonimato.\n'
+                              '• Política de não retaliação: o canal existe para ouvir com seriedade; retaliação a quem relata é inaceitável e deve ser tratada pela governança da empresa.\n'
+                              '• Ao final, guarde protocolo e PIN em local seguro — são a forma de acompanhar o caso sem criar conta.',
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                    height: 1.45,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 28),
                     if (unidades.isNotEmpty) ...[
