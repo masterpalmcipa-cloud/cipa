@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -61,6 +62,13 @@ String? _decodeNextPath(Uri uri) {
   return null;
 }
 
+/// Preferir [FirebaseAuth.instance.currentUser] — após [User.reload] o stream [authStateChanges] pode permanecer defasado na web.
+bool _emailVerificadoNoAuth(User? streamUser) {
+  final live = FirebaseAuth.instance.currentUser;
+  if (live != null) return live.emailVerified;
+  return streamUser?.emailVerified ?? false;
+}
+
 final goRouterProvider = Provider<GoRouter>((ref) {
   // Não usar ref.watch(auth...) aqui: recriaria o GoRouter a cada login e resetaria
   // a rota para initialLocation (sumindo de /d/slug). O refreshListenable já reexecuta redirect.
@@ -106,7 +114,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         if (adminAsync.isLoading) return null;
         final admin = adminAsync.valueOrNull;
         if (admin != null && admin.ativo) {
-          if (user.emailVerified != true) {
+          if (!_emailVerificadoNoAuth(user)) {
             return '/admin/verificar-email';
           }
           final next = _decodeNextPath(state.uri);
@@ -123,10 +131,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           return '/admin/login';
         }
         final verificandoEmail = path == '/admin/verificar-email';
-        if (user.emailVerified != true && isAdminArea && !verificandoEmail) {
+        if (!_emailVerificadoNoAuth(user) && isAdminArea && !verificandoEmail) {
           return '/admin/verificar-email';
         }
-        if (user.emailVerified == true && verificandoEmail) {
+        if (_emailVerificadoNoAuth(user) && verificandoEmail) {
           return '/admin/dashboard';
         }
       }
@@ -263,10 +271,6 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const AdminAssinaturaScreen(),
       ),
       GoRoute(
-        path: '/admin/configuracao',
-        builder: (context, state) => const AdminConfiguracaoScreen(),
-      ),
-      GoRoute(
         path: '/admin/master',
         builder: (context, state) => const AdminMasterScreen(),
       ),
@@ -280,6 +284,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/admin/dashboard',
             builder: (context, state) => const AdminDashboardScreen(),
+          ),
+          GoRoute(
+            path: '/admin/configuracao',
+            builder: (context, state) => const AdminConfiguracaoScreen(),
           ),
           GoRoute(
             path: '/admin/denuncias',

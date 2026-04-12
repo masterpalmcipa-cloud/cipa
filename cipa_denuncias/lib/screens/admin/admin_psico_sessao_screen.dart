@@ -6,6 +6,7 @@ import '../../models/psico_mensagem.dart';
 import '../../models/psico_sessao.dart';
 import '../../providers/providers.dart';
 import '../../widgets/common/admin_drawer.dart';
+import '../../widgets/common/chat_auto_scroll.dart';
 
 String _rotuloMensagemAdmin(PsicoMensagem m) {
   switch (m.autor) {
@@ -40,6 +41,8 @@ class _AdminPsicoSessaoScreenState extends ConsumerState<AdminPsicoSessaoScreen>
   final _ctrl = TextEditingController();
   final _scroll = ScrollController();
   bool _enviando = false;
+  int _lastMsgCount = 0;
+  bool _forceScrollToBottom = false;
 
   @override
   void dispose() {
@@ -56,9 +59,13 @@ class _AdminPsicoSessaoScreenState extends ConsumerState<AdminPsicoSessaoScreen>
     try {
       await ref.read(psicoSessaoRepositoryProvider).enviarMensagemPsicologa(sessao.id, t);
       _ctrl.clear();
-    } catch (e) {
+      if (mounted) setState(() => _forceScrollToBottom = true);
+    } catch (e, st) {
+      debugPrint('AdminPsicoSessaoScreen._enviar: $e\n$st');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro ao enviar: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível enviar a mensagem. Tente novamente.')),
+        );
       }
     } finally {
       if (mounted) setState(() => _enviando = false);
@@ -80,9 +87,12 @@ class _AdminPsicoSessaoScreenState extends ConsumerState<AdminPsicoSessaoScreen>
     if (ok != true || !mounted) return;
     try {
       await ref.read(psicoSessaoRepositoryProvider).atualizarStatus(sessao.id, PsicoSessaoStatus.encerrada);
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('AdminPsicoSessaoScreen._encerrar: $e\n$st');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível encerrar a conversa. Tente novamente.')),
+        );
       }
     }
   }
@@ -162,11 +172,24 @@ class _AdminPsicoSessaoScreenState extends ConsumerState<AdminPsicoSessaoScreen>
                   stream: repo.streamMensagens(sessao.id),
                   builder: (context, msgSnap) {
                     final list = msgSnap.data ?? [];
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (_scroll.hasClients) {
+                    final n = list.length;
+                    final shouldScroll = chatShouldScrollToBottom(
+                      scrollController: _scroll,
+                      previousCount: _lastMsgCount,
+                      newCount: n,
+                      force: _forceScrollToBottom,
+                    );
+                    if (shouldScroll) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted || !_scroll.hasClients) return;
                         _scroll.jumpTo(_scroll.position.maxScrollExtent);
-                      }
-                    });
+                        _lastMsgCount = n;
+                        _forceScrollToBottom = false;
+                      });
+                    } else {
+                      _lastMsgCount = n;
+                      _forceScrollToBottom = false;
+                    }
                     if (list.isEmpty) {
                       return const Center(child: Text('Sem mensagens ainda.'));
                     }

@@ -13,6 +13,7 @@ import '../../models/plano_contrato_admin.dart';
 import '../../models/usuario_admin.dart';
 import '../../providers/providers.dart';
 import '../../widgets/common/admin_drawer.dart';
+import '../../widgets/common/user_facing_async_error.dart';
 
 final _cobrancasSaasStreamProvider = StreamProvider.autoDispose<List<Map<String, dynamic>>>((ref) {
   final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
@@ -578,7 +579,12 @@ class _CobrancasTab extends ConsumerWidget {
     final async = ref.watch(_cobrancasSaasStreamProvider);
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erro: $e')),
+      error: (e, _) => UserFacingAsyncError(
+        error: e,
+        title: 'Cobranças',
+        message: 'Não foi possível carregar o histórico de cobranças.',
+        onRetry: () => ref.invalidate(_cobrancasSaasStreamProvider),
+      ),
       data: (list) {
         if (list.isEmpty) {
           return Center(

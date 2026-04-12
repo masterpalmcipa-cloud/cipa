@@ -6,6 +6,7 @@ import '../../models/empresa.dart';
 import '../../providers/providers.dart';
 import '../../widgets/common/admin_drawer.dart';
 import '../../widgets/common/loading_view.dart';
+import '../../widgets/common/user_facing_async_error.dart';
 import '../../widgets/common/web_safe_network_image.dart';
 
 final _empresasAdminProvider = StreamProvider.autoDispose<List<Empresa>>((ref) {
@@ -94,7 +95,11 @@ class AdminEmpresasScreen extends ConsumerWidget {
           );
         },
         loading: () => const LoadingView(),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) => UserFacingAsyncError(
+          error: e,
+          title: 'Empresas',
+          onRetry: () => ref.invalidate(_empresasAdminProvider),
+        ),
       ),
     );
   }

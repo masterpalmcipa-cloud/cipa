@@ -161,6 +161,11 @@ final firebaseAuthUserStreamProvider = StreamProvider<User?>((ref) {
   return ref.watch(firebaseAuthProvider).userChanges();
 });
 
+/// Renovação de sessão/token (ex.: [getIdToken(true)] após verificar e-mail) — refaz redirect do GoRouter.
+final firebaseAuthIdTokenStreamProvider = StreamProvider<User?>((ref) {
+  return ref.watch(firebaseAuthProvider).idTokenChanges();
+});
+
 final currentUsuarioAdminProvider = StreamProvider<UsuarioAdmin?>((ref) async* {
   final auth = ref.watch(authStateProvider);
   final user = auth.valueOrNull;
@@ -205,6 +210,7 @@ final routerRefreshListenableProvider = Provider<Listenable>((ref) {
   ref.listen(authStateProvider, (_, __) => bump());
   ref.listen(currentUsuarioAdminProvider, (_, __) => bump());
   ref.listen(firebaseAuthUserStreamProvider, (_, __) => bump());
+  ref.listen(firebaseAuthIdTokenStreamProvider, (_, __) => bump());
   ref.onDispose(notifier.dispose);
   return notifier;
 });

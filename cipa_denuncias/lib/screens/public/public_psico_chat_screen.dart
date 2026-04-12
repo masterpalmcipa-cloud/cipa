@@ -7,6 +7,7 @@ import '../../core/errors/app_exception.dart';
 import '../../models/psico_mensagem.dart';
 import '../../models/psico_sessao.dart';
 import '../../providers/providers.dart';
+import '../../widgets/common/chat_auto_scroll.dart';
 
 bool _msgVisivelHumano(PsicoMensagem m) {
   switch (m.autor) {
@@ -66,6 +67,8 @@ class _PublicPsicoChatScreenState extends ConsumerState<PublicPsicoChatScreen> {
   bool _enviando = false;
   bool _iaPensando = false;
   int _canalSegment = 0;
+  int _lastFiltradoCount = 0;
+  bool _forceScrollToBottom = false;
 
   @override
   void dispose() {
@@ -88,6 +91,7 @@ class _PublicPsicoChatScreenState extends ConsumerState<PublicPsicoChatScreen> {
       final repo = ref.read(psicoSessaoRepositoryProvider);
       await repo.enviarMensagemDenunciante(sessao.id, t, canal: canal);
       _ctrl.clear();
+      if (mounted) setState(() => _forceScrollToBottom = true);
 
       if (canal == PsicoMensagemCanal.ia && empresa?.psicoIaHabilitado == true) {
         setState(() => _iaPensando = true);
@@ -102,12 +106,20 @@ class _PublicPsicoChatScreenState extends ConsumerState<PublicPsicoChatScreen> {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
           }
         } finally {
-          if (mounted) setState(() => _iaPensando = false);
+          if (mounted) {
+            setState(() {
+              _iaPensando = false;
+              _forceScrollToBottom = true;
+            });
+          }
         }
       }
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('PublicPsicoChatScreen._enviar: $e\n$st');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Não foi possível enviar: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Não foi possível enviar a mensagem. Tente novamente.')),
+        );
       }
     } finally {
       if (mounted) setState(() => _enviando = false);
@@ -195,7 +207,10 @@ class _PublicPsicoChatScreenState extends ConsumerState<PublicPsicoChatScreen> {
                       ),
                     ],
                     selected: {_canalSegment},
-                    onSelectionChanged: (s) => setState(() => _canalSegment = s.first),
+                    onSelectionChanged: (s) => setState(() {
+                      _canalSegment = s.first;
+                      _forceScrollToBottom = true;
+                    }),
                   ),
                 ),
                 if (_canalSegment == 1)
@@ -215,11 +230,24 @@ class _PublicPsicoChatScreenState extends ConsumerState<PublicPsicoChatScreen> {
                   builder: (context, msgSnap) {
                     final list = msgSnap.data ?? [];
                     final filtrados = _filtrar(list, showIa: showIa, segment: _canalSegment);
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (_scroll.hasClients) {
+                    final n = filtrados.length;
+                    final shouldScroll = chatShouldScrollToBottom(
+                      scrollController: _scroll,
+                      previousCount: _lastFiltradoCount,
+                      newCount: n,
+                      force: _forceScrollToBottom,
+                    );
+                    if (shouldScroll) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (!mounted || !_scroll.hasClients) return;
                         _scroll.jumpTo(_scroll.position.maxScrollExtent);
-                      }
-                    });
+                        _lastFiltradoCount = n;
+                        _forceScrollToBottom = false;
+                      });
+                    } else {
+                      _lastFiltradoCount = n;
+                      _forceScrollToBottom = false;
+                    }
                     if (filtrados.isEmpty) {
                       return Center(
                         child: Padding(

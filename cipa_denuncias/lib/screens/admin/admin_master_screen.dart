@@ -10,6 +10,7 @@ import '../../core/errors/app_exception.dart';
 import '../../providers/providers.dart';
 import '../../widgets/common/admin_drawer.dart';
 import '../../widgets/common/loading_view.dart';
+import '../../widgets/common/user_facing_async_error.dart';
 
 const _rolesOrdenados = ['leitor', 'operador', 'admin', 'dono'];
 const _assinaturasOrdenadas = ['gratuito', 'em_trial', 'ativa', 'vencida', 'pendente'];
@@ -272,21 +273,21 @@ class _CadastroRapidoTabState extends ConsumerState<_CadastroRapidoTab> {
                 ),
               ),
               const SizedBox(height: 16),
-              Text('Plano', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
-              ...PlanoContratoAdmin.values.map(
-                (p) => RadioListTile<PlanoContratoAdmin>(
-                  title: Text(p.labelPt),
-                  subtitle: Text(p.descricaoPt, style: Theme.of(context).textTheme.bodySmall),
-                  value: p,
-                  groupValue: _plano,
-                  onChanged: _loading
-                      ? null
-                      : (v) {
-                          if (v != null) setState(() => _plano = v);
-                        },
-                  contentPadding: EdgeInsets.zero,
+              DropdownButtonFormField<PlanoContratoAdmin>(
+                value: _plano, // ignore: deprecated_member_use
+                decoration: const InputDecoration(
+                  labelText: 'Plano',
+                  helperText: 'Mesmos planos do cadastro público.',
                 ),
+                items: [
+                  for (final p in PlanoContratoAdmin.values)
+                    DropdownMenuItem(value: p, child: Text(p.labelPt)),
+                ],
+                onChanged: _loading
+                    ? null
+                    : (v) {
+                        if (v != null) setState(() => _plano = v);
+                      },
               ),
               const SizedBox(height: 16),
               FilledButton(
@@ -316,7 +317,11 @@ class _UsuariosMasterTab extends ConsumerWidget {
 
     return async.when(
       loading: () => const LoadingView(),
-      error: (e, _) => Center(child: SelectableText('Erro: $e')),
+      error: (e, _) => UserFacingAsyncError(
+        error: e,
+        title: 'Usuários',
+        onRetry: () => ref.invalidate(streamTodosUsuariosAdminMasterProvider),
+      ),
       data: (list) {
         if (list.isEmpty) {
           return const Center(child: Text('Nenhum usuário encontrado.'));
@@ -414,7 +419,7 @@ Future<void> _abrirEdicaoUsuario(BuildContext context, WidgetRef ref, UsuarioAdm
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<PlanoContratoAdmin>(
-                    value: plano,
+                    value: plano, // ignore: deprecated_member_use
                     decoration: const InputDecoration(labelText: 'Plano de contrato'),
                     items: [
                       for (final p in PlanoContratoAdmin.values)
@@ -424,7 +429,7 @@ Future<void> _abrirEdicaoUsuario(BuildContext context, WidgetRef ref, UsuarioAdm
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: assinatura,
+                    value: assinatura, // ignore: deprecated_member_use
                     decoration: const InputDecoration(labelText: 'Status da assinatura'),
                     items: [
                       for (final s in _assinaturasOrdenadas)
@@ -434,7 +439,7 @@ Future<void> _abrirEdicaoUsuario(BuildContext context, WidgetRef ref, UsuarioAdm
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: role,
+                    value: role, // ignore: deprecated_member_use
                     decoration: const InputDecoration(labelText: 'Papel'),
                     items: [
                       for (final r in _rolesOrdenados)
@@ -533,7 +538,11 @@ class _ConfigGlobalTabState extends ConsumerState<_ConfigGlobalTab> {
 
     return async.when(
       loading: () => const LoadingView(),
-      error: (e, _) => Center(child: SelectableText('Erro: $e')),
+      error: (e, _) => UserFacingAsyncError(
+        error: e,
+        title: 'Configuração global',
+        onRetry: () => ref.invalidate(appConfigGlobalStreamProvider),
+      ),
       data: (cfg) {
         _aplicarDe(cfg);
         return ListView(

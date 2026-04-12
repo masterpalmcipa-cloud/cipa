@@ -19,6 +19,7 @@ import '../../widgets/common/priority_badge.dart';
 import '../../widgets/common/web_safe_network_image.dart';
 import '../../widgets/common/sla_bucket_chip.dart';
 import '../../widgets/common/status_chip.dart';
+import '../../widgets/common/user_facing_async_error.dart';
 import 'package:printing/printing.dart';
 
 final _denunciaOnceProvider = FutureProvider.autoDispose.family<Denuncia?, String>((ref, id) {
@@ -640,7 +641,11 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                         padding: EdgeInsets.all(8),
                         child: LoadingView(),
                       ),
-                      error: (e, _) => Text('$e'),
+                      error: (e, _) => UserFacingAsyncError(
+                        error: e,
+                        title: 'Notas internas',
+                        onRetry: () => ref.invalidate(_notasInternasProvider(widget.denunciaId)),
+                      ),
                     ),
                     if (podeEditar) ...[
                       const SizedBox(height: 8),
@@ -698,7 +703,11 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                         padding: EdgeInsets.all(16),
                         child: LoadingView(),
                       ),
-                      error: (e, _) => Text('$e'),
+                      error: (e, _) => UserFacingAsyncError(
+                        error: e,
+                        title: 'Histórico oficial',
+                        onRetry: () => ref.invalidate(_historicoProvider(widget.denunciaId)),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     Text('Logs de envio (WhatsApp)', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
@@ -729,7 +738,11 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
           );
         },
         loading: () => const LoadingView(message: 'Carregando…'),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) => UserFacingAsyncError(
+          error: e,
+          title: 'Denúncia',
+          onRetry: () => ref.invalidate(_denunciaOnceProvider(widget.denunciaId)),
+        ),
       ),
     );
   }

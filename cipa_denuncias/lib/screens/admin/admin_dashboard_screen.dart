@@ -10,6 +10,7 @@ import '../../widgets/common/admin_drawer.dart';
 import '../../widgets/common/loading_view.dart';
 import '../../widgets/common/priority_badge.dart';
 import '../../widgets/common/status_chip.dart';
+import '../../widgets/common/user_facing_async_error.dart';
 
 final _dashboardDenunciasProvider = FutureProvider.autoDispose<List<Denuncia>>((ref) async {
   final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
@@ -35,8 +36,14 @@ class AdminDashboardScreen extends ConsumerWidget {
               ref.read(themeModeProvider.notifier).state =
                   dark ? ThemeMode.light : ThemeMode.dark;
             },
-            icon: const Icon(Icons.dark_mode_outlined),
-            tooltip: 'Tema',
+            icon: Icon(
+              Theme.of(context).brightness == Brightness.dark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
+            tooltip: Theme.of(context).brightness == Brightness.dark
+                ? 'Tema claro'
+                : 'Tema escuro',
           ),
           IconButton(
             onPressed: () async {
@@ -216,11 +223,11 @@ class AdminDashboardScreen extends ConsumerWidget {
           );
         },
         loading: () => const LoadingView(message: 'Carregando dados…'),
-        error: (e, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Erro ao carregar: $e', textAlign: TextAlign.center),
-          ),
+        error: (e, _) => UserFacingAsyncError(
+          error: e,
+          title: 'Painel indisponível',
+          message: 'Não foi possível carregar o painel. Verifique a conexão e tente novamente.',
+          onRetry: () => ref.invalidate(_dashboardDenunciasProvider),
         ),
       ),
     );

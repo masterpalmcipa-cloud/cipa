@@ -6,6 +6,7 @@ import '../../models/psico_sessao.dart';
 import '../../providers/providers.dart';
 import '../../widgets/common/admin_drawer.dart';
 import '../../widgets/common/loading_view.dart';
+import '../../widgets/common/user_facing_async_error.dart';
 
 final _adminPsicoSessoesProvider = StreamProvider.autoDispose<List<PsicoSessao>>((ref) {
   final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
@@ -73,7 +74,11 @@ class AdminPsicoSessoesListScreen extends ConsumerWidget {
           );
         },
         loading: () => const LoadingView(message: 'Carregando sessões…'),
-        error: (e, _) => Center(child: Text('Erro: $e')),
+        error: (e, _) => UserFacingAsyncError(
+          error: e,
+          title: 'Sessões',
+          onRetry: () => ref.invalidate(_adminPsicoSessoesProvider),
+        ),
       ),
     );
   }

@@ -50,8 +50,12 @@ class AuthRepository {
   Future<void> signOut() => _auth.signOut();
 
   /// Recarrega o usuário (ex.: após verificar e-mail no link).
+  /// No web, [getIdToken] força atualização do token para [emailVerified] refletir no cliente.
   Future<void> reloadCurrentUser() async {
-    await _auth.currentUser?.reload();
+    final u = _auth.currentUser;
+    if (u == null) return;
+    await u.reload();
+    await u.getIdToken(true);
   }
 
   /// Envia link de verificação para o e-mail da conta atual.

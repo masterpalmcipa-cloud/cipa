@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/saas/saas_access_policy.dart';
 import '../../providers/providers.dart';
+import '../common/user_facing_async_error.dart';
 
 /// Bloqueia telas operacionais quando o trial/assinatura SaaS não permite uso.
 class SaasOperacionalGate extends ConsumerWidget {
@@ -26,7 +27,11 @@ class SaasOperacionalGate extends ConsumerWidget {
             body: Center(child: CircularProgressIndicator()),
           ),
           error: (e, _) => Scaffold(
-            body: Center(child: Padding(padding: const EdgeInsets.all(24), child: Text('Erro: $e'))),
+            body: UserFacingAsyncError(
+              error: e,
+              title: 'Dados da empresa',
+              message: 'Não foi possível carregar os dados da empresa. Tente novamente em instantes.',
+            ),
           ),
           data: (empresa) {
             final loc = GoRouterState.of(context).uri.path;

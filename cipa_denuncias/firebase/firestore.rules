@@ -105,6 +105,58 @@ service cloud.firestore {
         || adminRoleField() == 'dono';
     }
 
+    // Defense-in-depth para escrita de configuração de tenant (empresa/filiais/integrações).
+    // O app usa merge billing?.x ?? usuario?.x em SaasAccessPolicy; replicar merge completo nas rules
+    // seria frágil. Reforço mínimo: além de usuarios_admin, negar se empresas/{id}.saasBilling indicar
+    // estados críticos explícitos (paridade com os bloqueios mais óbvios do cliente).
+    function empresaSaasBillingMapIndicaBloqueioConfig(sb) {
+      return sb != null
+        && (
+          sb.get('assinaturaStatus', '') == 'pendente_escolha'
+          || sb.get('planoContrato', '') == 'pendente_escolha'
+          || sb.get('assinaturaStatus', '') == 'vencida'
+          || sb.get('assinaturaStatus', '') == 'pendente'
+        );
+    }
+
+    function empresaSaasBillingBloqueiaConfiguracaoTenant(empresaId) {
+      return exists(/databases/$(database)/documents/empresas/$(empresaId))
+        && empresaSaasBillingMapIndicaBloqueioConfig(
+          get(/databases/$(database)/documents/empresas/$(empresaId)).data.get('saasBilling', null)
+        );
+    }
+
+    // Espelha a política de operação SaaS (trial/assinatura) para escrita em configuração de tenant.
+    // Não substitui o app: reforça contra cliente adulterado ou URL direta ao Firestore.
+    function usuarioAdminPodeConfigurarTenant(empresaId) {
+      return isActiveAdmin()
+        && (
+          isDonoMasterPalm()
+          || adminData().get('role', '') == 'dono'
+          || (
+            !empresaSaasBillingBloqueiaConfiguracaoTenant(empresaId)
+            && (
+              adminData().get('assinaturaStatus', '') != 'pendente_escolha'
+              && adminData().get('planoContrato', '') != 'pendente_escolha'
+              && adminData().get('assinaturaStatus', '') != 'vencida'
+              && adminData().get('assinaturaStatus', '') != 'pendente'
+              && (
+                adminData().get('assinaturaStatus', '') != 'em_trial'
+                || (
+                  adminData().get('trialFim', null) != null
+                  && adminData().get('trialFim', request.time) > request.time
+                )
+              )
+              && (
+                adminData().get('assinaturaStatus', '') != 'ativa'
+                || adminData().get('assinaturaExpiraEm', null) == null
+                || adminData().get('assinaturaExpiraEm', request.time) > request.time
+              )
+            )
+          )
+        );
+    }
+
     function adminPodeEditarOperacaoDenuncia() {
       return adminRoleField() == 'admin'
         || adminRoleField() == 'operador'
@@ -276,7 +328,8 @@ service cloud.firestore {
       allow create: if isActiveAdmin();
       allow update, delete: if ownsEmpresa(empresaId)
         && adminPodeEditarCadastroEmpresa()
-        && empresaSaasBillingImutavelParaCliente();
+        && empresaSaasBillingImutavelParaCliente()
+        && usuarioAdminPodeConfigurarTenant(empresaId);
     }
 
     // Token / Phone number ID da WhatsApp Cloud API (Meta) — só Cloud Functions.
@@ -292,14 +345,17 @@ service cloud.firestore {
       allow create: if isActiveAdmin()
         && ownsEmpresa(empresaId)
         && adminPodeEditarCadastroEmpresa()
+        && usuarioAdminPodeConfigurarTenant(empresaId)
         && unidadeCreateNaoSimulaFilialPaga(request.resource.data);
       allow update: if isActiveAdmin()
         && ownsEmpresa(empresaId)
         && adminPodeEditarCadastroEmpresa()
+        && usuarioAdminPodeConfigurarTenant(empresaId)
         && unidadeClienteNaoAtivaFilialExtraViaFirestore(request.resource.data, resource.data);
       allow delete: if isActiveAdmin()
         && ownsEmpresa(empresaId)
-        && adminPodeEditarCadastroEmpresa();
+        && adminPodeEditarCadastroEmpresa()
+        && usuarioAdminPodeConfigurarTenant(empresaId);
     }
 
     // Telemetria/auditoria de segurança — apenas backend (futuro).
@@ -311,7 +367,8 @@ service cloud.firestore {
       allow read: if isActiveAdmin() && ownsEmpresa(empresaId);
       allow create, update: if isActiveAdmin()
         && ownsEmpresa(empresaId)
-        && adminPodeEditarCadastroEmpresa();
+        && adminPodeEditarCadastroEmpresa()
+        && usuarioAdminPodeConfigurarTenant(empresaId);
       allow delete: if false;
     }
 
