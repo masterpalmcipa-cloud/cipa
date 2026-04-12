@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/denuncia.dart';
 import '../models/enums.dart';
+import '../models/participante_comite.dart';
 
 class DenunciaFiltros {
   const DenunciaFiltros({
@@ -78,14 +79,42 @@ class DenunciaRepository {
     String? complianceRisco,
     String? decisaoFinal,
     String? motivoEncerramento,
+    String? parecerFinal,
+    String? tipoDecisaoColegiado,
+    List<ParticipanteComiteRef> participantesComite = const [],
+    DateTime? decisaoEm,
+    String? decididoPor,
+    String? decididoPorNome,
   }) async {
-    await _col.doc(id).update({
-      'responsavelAtribuicao': responsavelAtribuicao ?? FieldValue.delete(),
-      'complianceRisco': complianceRisco ?? FieldValue.delete(),
-      'decisaoFinal': decisaoFinal ?? FieldValue.delete(),
-      'motivoEncerramento': motivoEncerramento ?? FieldValue.delete(),
+    String? trimOrNull(String? s) {
+      final t = s?.trim();
+      if (t == null || t.isEmpty) return null;
+      return t;
+    }
+
+    final data = <String, dynamic>{
+      'responsavelAtribuicao': trimOrNull(responsavelAtribuicao) ?? FieldValue.delete(),
+      'complianceRisco': trimOrNull(complianceRisco) ?? FieldValue.delete(),
+      'decisaoFinal': trimOrNull(decisaoFinal) ?? FieldValue.delete(),
+      'motivoEncerramento': trimOrNull(motivoEncerramento) ?? FieldValue.delete(),
+      'parecerFinal': trimOrNull(parecerFinal) ?? FieldValue.delete(),
+      'tipoDecisaoColegiado': (tipoDecisaoColegiado != null && tipoDecisaoColegiado.isNotEmpty)
+          ? tipoDecisaoColegiado
+          : FieldValue.delete(),
+      'participantesComite':
+          participantesComite.isEmpty ? FieldValue.delete() : participantesComite.map((p) => p.toMap()).toList(),
       'updatedAt': FieldValue.serverTimestamp(),
-    });
+    };
+
+    if (decisaoEm != null) {
+      data['decisaoEm'] = Timestamp.fromDate(decisaoEm);
+    } else {
+      data['decisaoEm'] = FieldValue.delete();
+    }
+    data['decididoPor'] = trimOrNull(decididoPor) ?? FieldValue.delete();
+    data['decididoPorNome'] = trimOrNull(decididoPorNome) ?? FieldValue.delete();
+
+    await _col.doc(id).update(data);
   }
 
   Future<void> updatePrioridade({

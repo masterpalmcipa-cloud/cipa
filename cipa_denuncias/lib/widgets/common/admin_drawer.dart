@@ -36,6 +36,15 @@ class AdminDrawer extends ConsumerWidget {
             },
           ),
           ListTile(
+            leading: const Icon(Icons.assessment_outlined),
+            title: const Text('Relatório consolidado'),
+            subtitle: const Text('Visão executiva por período'),
+            onTap: () {
+              Navigator.pop(context);
+              context.go('/admin/relatorio-consolidado');
+            },
+          ),
+          ListTile(
             leading: const Icon(Icons.list_alt),
             title: const Text('Denúncias'),
             onTap: () {
@@ -76,6 +85,15 @@ class AdminDrawer extends ConsumerWidget {
             onTap: () {
               Navigator.pop(context);
               context.go('/admin/configuracao');
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.policy_outlined),
+            title: const Text('Políticas de compliance'),
+            subtitle: const Text('Código de conduta e documentos internos'),
+            onTap: () {
+              Navigator.pop(context);
+              context.go('/admin/politicas-compliance');
             },
           ),
           if (mostrarPainelDono) ...[

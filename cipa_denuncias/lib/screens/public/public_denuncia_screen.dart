@@ -600,6 +600,11 @@ class _PublicDenunciaScreenState extends ConsumerState<PublicDenunciaScreen> {
                             icon: const Icon(Icons.psychology_outlined),
                             label: const Text('Apoio psicológico anônimo'),
                           ),
+                          TextButton.icon(
+                            onPressed: () => context.push('/d/${widget.slug}/politicas'),
+                            icon: const Icon(Icons.policy_outlined),
+                            label: const Text('Políticas publicadas'),
+                          ),
                           if (empresa.rodapeTexto != null && empresa.rodapeTexto!.trim().isNotEmpty) ...[
                             const SizedBox(height: 24),
                             Text(

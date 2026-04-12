@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/compliance/compliance_aggregated_period.dart';
 import '../../core/compliance/compliance_dashboard_metrics.dart';
 import '../../core/utils/date_utils.dart';
 import '../../models/denuncia.dart';
@@ -13,12 +14,6 @@ import '../../widgets/common/loading_view.dart';
 import '../../widgets/common/priority_badge.dart';
 import '../../widgets/common/status_chip.dart';
 import '../../widgets/common/user_facing_async_error.dart';
-
-final _dashboardDenunciasProvider = FutureProvider.autoDispose<List<Denuncia>>((ref) async {
-  final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
-  if (u == null || !u.ativo) return [];
-  return ref.read(denunciaRepositoryProvider).fetchForDashboard(u.empresaId);
-});
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -32,8 +27,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final async = ref.watch(_dashboardDenunciasProvider);
+    final async = ref.watch(denunciasDashboardSampleProvider);
     final usuario = ref.watch(currentUsuarioAdminProvider).valueOrNull;
+    final aggWin = ref.watch(complianceAggregatedWindowsProvider(_periodo));
 
     return Scaffold(
       appBar: AppBar(
@@ -66,19 +62,27 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
       drawer: AdminDrawer(usuario: usuario),
       body: async.when(
-        data: (list) => _buildBody(context, list, usuario),
+        data: (list) => _buildBody(context, list, usuario, aggWin),
         loading: () => const LoadingView(message: 'Carregando dados…'),
         error: (e, _) => UserFacingAsyncError(
           error: e,
           title: 'Painel indisponível',
           message: 'Não foi possível carregar o painel. Verifique a conexão e tente novamente.',
-          onRetry: () => ref.invalidate(_dashboardDenunciasProvider),
+          onRetry: () {
+            ref.invalidate(denunciasDashboardSampleProvider);
+            ref.invalidate(complianceAggregatedWindowsProvider(_periodo));
+          },
         ),
       ),
     );
   }
 
-  Widget _buildBody(BuildContext context, List<Denuncia> list, UsuarioAdmin? usuario) {
+  Widget _buildBody(
+    BuildContext context,
+    List<Denuncia> list,
+    UsuarioAdmin? usuario,
+    AsyncValue<ComplianceAggregatedWindows> aggWinAsync,
+  ) {
     final now = DateTime.now();
     final w = ComplianceDashboardMetrics.windowForFilter(_periodo, now);
     final wPrev = ComplianceDashboardMetrics.previousWindow(_periodo, now);
@@ -87,25 +91,56 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     final cohortPrev =
         wPrev != null ? ComplianceDashboardMetrics.cohortCreatedInWindow(list, wPrev) : <Denuncia>[];
 
-    final abertas = cohort.where((d) => d.status.isAbertaCompliance).length;
-    final abertasPrev = cohortPrev.where((d) => d.status.isAbertaCompliance).length;
+    final win = aggWinAsync.valueOrNull;
+    final agg = win?.current;
+    final aggPrev = win?.previous;
 
-    final conclRes = cohort
-        .where((d) => d.status == StatusDenuncia.concluida || d.status == StatusDenuncia.resolvida)
-        .length;
-    final conclResPrev = cohortPrev
-        .where((d) => d.status == StatusDenuncia.concluida || d.status == StatusDenuncia.resolvida)
-        .length;
+    final useAgg = agg != null &&
+        w != null &&
+        ComplianceAggregatedPeriod.shouldPreferAggregated(agg: agg, sample: list, window: w);
 
-    final arquiv = cohort.where((d) => d.status == StatusDenuncia.arquivada).length;
-    final arquivPrev = cohortPrev.where((d) => d.status == StatusDenuncia.arquivada).length;
+    final usePrevAgg = useAgg && aggPrev != null && aggPrev.cohortTotalCriadas > 0;
 
-    final byStatus = ComplianceDashboardMetrics.countByStatus(cohort);
-    final byPri = ComplianceDashboardMetrics.countByPrioridade(cohort);
-    final byCat = ComplianceDashboardMetrics.countByCategoria(cohort);
-    final byUn = ComplianceDashboardMetrics.countByUnidade(cohort);
+    final agActive = useAgg ? agg : null;
+    final prevActive = usePrevAgg ? aggPrev : null;
 
-    final dur = ComplianceDashboardMetrics.computeMeanDurations(cohort);
+    final abertas = agActive?.countAbertas() ??
+        cohort.where((d) => d.status.isAbertaCompliance).length;
+    final abertasPrev = prevActive?.countAbertas() ??
+        cohortPrev.where((d) => d.status.isAbertaCompliance).length;
+
+    final conclRes = agActive?.countConclRes() ??
+        cohort
+            .where((d) => d.status == StatusDenuncia.concluida || d.status == StatusDenuncia.resolvida)
+            .length;
+    final conclResPrev = prevActive?.countConclRes() ??
+        cohortPrev
+            .where((d) => d.status == StatusDenuncia.concluida || d.status == StatusDenuncia.resolvida)
+            .length;
+
+    final arquiv = agActive?.countArquivadas() ??
+        cohort.where((d) => d.status == StatusDenuncia.arquivada).length;
+    final arquivPrev =
+        prevActive?.countArquivadas() ?? cohortPrev.where((d) => d.status == StatusDenuncia.arquivada).length;
+
+    final byStatus =
+        agActive?.mapStatusEnums() ?? ComplianceDashboardMetrics.countByStatus(cohort);
+    final byPri =
+        agActive?.mapPrioridadeEnums() ?? ComplianceDashboardMetrics.countByPrioridade(cohort);
+    final byCat =
+        agActive?.mapCategoriaEnums() ?? ComplianceDashboardMetrics.countByCategoria(cohort);
+    final byUn = agActive?.byUnidade ?? ComplianceDashboardMetrics.countByUnidade(cohort);
+
+    final dur = agActive != null
+        ? (
+            mediaAtePrimeiraAnalise: agActive.meanPrimeiraAnalise(),
+            nPrimeiraAnalise: agActive.nPrimeiraAnalise,
+            mediaAteConclusao: agActive.meanConclusao(),
+            nConclusao: agActive.nConclusao,
+            mediaAteArquivamento: agActive.meanArquivamento(),
+            nArquivamento: agActive.nArquivamento,
+          )
+        : ComplianceDashboardMetrics.computeMeanDurations(cohort);
 
     final trialBanner =
         usuario != null && usuario.emPeriodoTrialGratis && usuario.trialFim != null;
@@ -116,12 +151,19 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         return db.compareTo(da);
       });
 
+    final baseCohortN = agActive?.cohortTotalCriadas ?? cohort.length;
+
     final periodoLabel = w == null
         ? 'Toda a amostra carregada (até $kDashboardDenunciasSampleCap registros mais recentes)'
-        : 'Registros com data de criação entre ${formatDateTimePt(w.start)} e ${formatDateTimePt(w.end)}';
+        : agActive != null
+            ? 'Fonte: agregação diária (dias civis America/São Paulo). Soma dos documentos nesse recorte; pode diferir levemente da coorte por timestamp da amostra nas bordas do período.'
+            : 'Registros com data de criação entre ${formatDateTimePt(w.start)} e ${formatDateTimePt(w.end)}';
 
     return RefreshIndicator(
-      onRefresh: () async => ref.invalidate(_dashboardDenunciasProvider),
+      onRefresh: () async {
+        ref.invalidate(denunciasDashboardSampleProvider);
+        ref.invalidate(complianceAggregatedWindowsProvider(_periodo));
+      },
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -131,7 +173,9 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Painel de compliance — leitura gerencial sobre a amostra sincronizada (máx. $kDashboardDenunciasSampleCap).',
+            agActive != null
+                ? 'Painel de compliance — totais via agregação server-side (sem teto de $kDashboardDenunciasSampleCap para o período).'
+                : 'Painel de compliance — leitura gerencial sobre a amostra sincronizada (máx. $kDashboardDenunciasSampleCap).',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -206,7 +250,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Base: ${cohort.length} denúncia(s) com data de criação no recorte.',
+                    'Base: $baseCohortN denúncia(s) no recorte (${agActive != null ? 'agregado' : 'amostra'}).',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
@@ -338,8 +382,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Limite: até $kDashboardDenunciasSampleCap denúncias mais recentes são carregadas. '
-                      'Tenants com volume muito alto podem ter recortes incompletos; evolução futura: agregação no servidor.',
+                      agActive != null
+                          ? 'Agregação ativa: métricas do período usam documentos diários mantidos pelo backend (Cloud Functions). '
+                              'A lista “Recentes” abaixo continua limitada à amostra para performance.'
+                          : 'Limite: até $kDashboardDenunciasSampleCap denúncias mais recentes são carregadas. '
+                              'Após backfill/rebuild dos agregados diários, o painel passa a preferir totais agregados quando confiáveis.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.35),
                     ),
                   ),

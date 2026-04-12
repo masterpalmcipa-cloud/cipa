@@ -175,6 +175,47 @@ enum NotificacaoWhatsappStatus {
   final String firestoreValue;
 }
 
+/// Decisão colegiada objetiva (P1b) — valores estáveis no Firestore.
+enum TipoDecisaoColegiado {
+  naoDefinido(''),
+  procedente('procedente'),
+  improcedente('improcedente'),
+  inconclusiva('inconclusiva'),
+  arquivadaFaltaEvidencia('arquivada_falta_evidencia'),
+  medidaAdministrativaAplicada('medida_administrativa_aplicada'),
+  outro('outro');
+
+  const TipoDecisaoColegiado(this.firestoreValue);
+  final String firestoreValue;
+
+  static TipoDecisaoColegiado fromString(String? v) {
+    if (v == null || v.isEmpty) return TipoDecisaoColegiado.naoDefinido;
+    for (final e in TipoDecisaoColegiado.values) {
+      if (e.firestoreValue == v) return e;
+    }
+    return TipoDecisaoColegiado.naoDefinido;
+  }
+
+  String get labelPt {
+    switch (this) {
+      case TipoDecisaoColegiado.naoDefinido:
+        return 'Não definido';
+      case TipoDecisaoColegiado.procedente:
+        return 'Procedente';
+      case TipoDecisaoColegiado.improcedente:
+        return 'Improcedente';
+      case TipoDecisaoColegiado.inconclusiva:
+        return 'Inconclusiva';
+      case TipoDecisaoColegiado.arquivadaFaltaEvidencia:
+        return 'Arquivada por falta de evidência';
+      case TipoDecisaoColegiado.medidaAdministrativaAplicada:
+        return 'Medida administrativa aplicada';
+      case TipoDecisaoColegiado.outro:
+        return 'Outro';
+    }
+  }
+}
+
 enum AdminRole {
   admin('admin'),
   /// Pode alterar status, prioridade, notas e tratamento (não configura integrações/empresa).

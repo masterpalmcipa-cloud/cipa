@@ -8,6 +8,7 @@ import '../../core/utils/file_download.dart';
 import '../../core/utils/sla_denuncia_helper.dart';
 import '../../models/denuncia.dart';
 import '../../models/denuncia_historico.dart';
+import '../../models/participante_comite.dart';
 import '../../models/denuncia_nota_interna.dart';
 import '../../models/enums.dart';
 import '../../models/log_envio.dart';
@@ -59,9 +60,14 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
   final _andamentoCtrl = TextEditingController();
   final _novaNotaInternaCtrl = TextEditingController();
   final _govResponsavelCtrl = TextEditingController();
+  final _govParecerCtrl = TextEditingController();
   final _govDecisaoCtrl = TextEditingController();
   final _govMotivoCtrl = TextEditingController();
+  final _partUidCtrl = TextEditingController();
+  final _partNomeCtrl = TextEditingController();
   ClassificacaoRiscoCompliance _govRisco = ClassificacaoRiscoCompliance.naoDefinido;
+  TipoDecisaoColegiado _govTipoDecisao = TipoDecisaoColegiado.naoDefinido;
+  List<ParticipanteComiteRef> _participantesComite = [];
   bool _obsUsuarioEditou = false;
   String? _obsCarregadaParaId;
   String? _govCarregadaParaId;
@@ -78,9 +84,14 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
       _obsCtrl.clear();
       _andamentoCtrl.clear();
       _govResponsavelCtrl.clear();
+      _govParecerCtrl.clear();
       _govDecisaoCtrl.clear();
       _govMotivoCtrl.clear();
+      _partUidCtrl.clear();
+      _partNomeCtrl.clear();
       _govRisco = ClassificacaoRiscoCompliance.naoDefinido;
+      _govTipoDecisao = TipoDecisaoColegiado.naoDefinido;
+      _participantesComite = [];
     }
   }
 
@@ -90,8 +101,11 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
     _andamentoCtrl.dispose();
     _novaNotaInternaCtrl.dispose();
     _govResponsavelCtrl.dispose();
+    _govParecerCtrl.dispose();
     _govDecisaoCtrl.dispose();
     _govMotivoCtrl.dispose();
+    _partUidCtrl.dispose();
+    _partNomeCtrl.dispose();
     super.dispose();
   }
 
@@ -167,9 +181,13 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
               setState(() {
                 _govCarregadaParaId = d.id;
                 _govResponsavelCtrl.text = d.responsavelAtribuicao ?? '';
-                _govDecisaoCtrl.text = d.decisaoFinal ?? '';
+                final temParecerNovo = d.parecerFinal != null && d.parecerFinal!.trim().isNotEmpty;
+                _govParecerCtrl.text = temParecerNovo ? d.parecerFinal! : (d.decisaoFinal ?? '');
+                _govDecisaoCtrl.text = temParecerNovo ? (d.decisaoFinal ?? '') : '';
                 _govMotivoCtrl.text = d.motivoEncerramento ?? '';
                 _govRisco = ClassificacaoRiscoCompliance.fromString(d.complianceRisco);
+                _govTipoDecisao = TipoDecisaoColegiado.fromString(d.tipoDecisaoColegiado);
+                _participantesComite = List<ParticipanteComiteRef>.from(d.participantesComite);
               });
             });
           }
@@ -279,13 +297,6 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                               _InfoRow(label: 'Local / setor', value: d.local!),
                             _InfoRow(label: 'Registrada em', value: formatDateTimePt(d.createdAt)),
                             _InfoRow(label: 'Atualizada em', value: formatDateTimePt(d.updatedAt)),
-                            if (d.responsavelAtribuicao != null && d.responsavelAtribuicao!.trim().isNotEmpty)
-                              _InfoRow(label: 'Responsável (caso)', value: d.responsavelAtribuicao!.trim()),
-                            if (d.complianceRisco != null && d.complianceRisco!.trim().isNotEmpty)
-                              _InfoRow(
-                                label: 'Risco (compliance)',
-                                value: ClassificacaoRiscoCompliance.fromString(d.complianceRisco).labelPt,
-                              ),
                           ],
                         ),
                       ),
@@ -587,17 +598,173 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   ),
                             ),
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Comitê e decisão',
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
                             TextField(
                               controller: _govResponsavelCtrl,
                               readOnly: !podeEditar,
                               decoration: const InputDecoration(
-                                labelText: 'Responsável pelo caso',
+                                labelText: 'Responsável principal',
                                 border: OutlineInputBorder(),
                                 helperText: 'Nome ou papel (texto livre).',
                               ),
                             ),
                             const SizedBox(height: 12),
+                            Text(
+                              'Participantes autorizados',
+                              style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                            const SizedBox(height: 6),
+                            if (_participantesComite.isNotEmpty)
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: _participantesComite
+                                    .map(
+                                      (p) => InputChip(
+                                        label: Text(
+                                          p.nome.trim().isNotEmpty ? '${p.nome} · ${p.uid}' : p.uid,
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        onDeleted: !podeEditar
+                                            ? null
+                                            : () => setState(() {
+                                                  _participantesComite =
+                                                      _participantesComite.where((x) => x.uid != p.uid).toList();
+                                                }),
+                                      ),
+                                    )
+                                    .toList(),
+                              ),
+                            if (podeEditar) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _partUidCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'UID (Firebase Auth)',
+                                        border: OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _partNomeCtrl,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Nome para exibição',
+                                        border: OutlineInputBorder(),
+                                        isDense: true,
+                                      ),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Adicionar participante',
+                                    onPressed: () {
+                                      final uid = _partUidCtrl.text.trim();
+                                      if (uid.isEmpty) return;
+                                      if (_participantesComite.length >= 24) return;
+                                      if (_participantesComite.any((p) => p.uid == uid)) return;
+                                      setState(() {
+                                        _participantesComite = [
+                                          ..._participantesComite,
+                                          ParticipanteComiteRef(uid: uid, nome: _partNomeCtrl.text.trim()),
+                                        ];
+                                        _partUidCtrl.clear();
+                                        _partNomeCtrl.clear();
+                                      });
+                                    },
+                                    icon: const Icon(Icons.person_add_outlined),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _govParecerCtrl,
+                              readOnly: !podeEditar,
+                              decoration: const InputDecoration(
+                                labelText: 'Parecer final (análise / conclusão)',
+                                border: OutlineInputBorder(),
+                                helperText: 'Texto descritivo da análise colegiada.',
+                              ),
+                              maxLines: 4,
+                            ),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<TipoDecisaoColegiado>(
+                              // ignore: deprecated_member_use
+                              value: _govTipoDecisao,
+                              decoration: const InputDecoration(
+                                labelText: 'Decisão objetiva',
+                                border: OutlineInputBorder(),
+                              ),
+                              items: TipoDecisaoColegiado.values
+                                  .map(
+                                    (t) => DropdownMenuItem(
+                                      value: t,
+                                      child: Text(t.labelPt),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: !podeEditar
+                                  ? null
+                                  : (v) {
+                                      if (v != null) setState(() => _govTipoDecisao = v);
+                                    },
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _govDecisaoCtrl,
+                              readOnly: !podeEditar,
+                              decoration: const InputDecoration(
+                                labelText: 'Complemento da decisão (texto livre, opcional)',
+                                border: OutlineInputBorder(),
+                                helperText: 'Detalhe quando “Outro” ou nota adicional. Denúncias antigas podem ter texto legado só no parecer.',
+                              ),
+                              maxLines: 3,
+                            ),
+                            if (d.decisaoEm != null ||
+                                (d.decididoPor != null && d.decididoPor!.isNotEmpty)) ...[
+                              const SizedBox(height: 12),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Última formalização',
+                                      style: Theme.of(context).textTheme.labelLarge,
+                                    ),
+                                    if (d.decisaoEm != null)
+                                      Text('Data: ${formatDateTimePt(d.decisaoEm)}'),
+                                    if (d.decididoPor != null && d.decididoPor!.isNotEmpty)
+                                      Text(
+                                        'Quem registrou: ${(d.decididoPorNome != null && d.decididoPorNome!.trim().isNotEmpty) ? d.decididoPorNome! : d.decididoPor!}',
+                                        style: const TextStyle(fontSize: 13),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            const Divider(height: 28),
+                            Text(
+                              'Classificação e encerramento',
+                              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 8),
                             DropdownButtonFormField<ClassificacaoRiscoCompliance>(
                               // ignore: deprecated_member_use
                               value: _govRisco,
@@ -618,16 +785,6 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                                   : (v) {
                                       if (v != null) setState(() => _govRisco = v);
                                     },
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _govDecisaoCtrl,
-                              readOnly: !podeEditar,
-                              decoration: const InputDecoration(
-                                labelText: 'Decisão / parecer final (interno)',
-                                border: OutlineInputBorder(),
-                              ),
-                              maxLines: 3,
                             ),
                             const SizedBox(height: 12),
                             TextField(
@@ -653,8 +810,12 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                                             uid: uid,
                                             responsavelAtribuicao: _govResponsavelCtrl.text,
                                             risco: _govRisco,
+                                            parecerFinal: _govParecerCtrl.text,
+                                            tipoDecisao: _govTipoDecisao,
+                                            participantesComite: _participantesComite,
                                             decisaoFinal: _govDecisaoCtrl.text,
                                             motivoEncerramento: _govMotivoCtrl.text,
+                                            formalizadoPorNome: usuario?.nome,
                                           );
                                       if (!context.mounted) return;
                                       ScaffoldMessenger.of(context).showSnackBar(
@@ -671,7 +832,7 @@ class _AdminDenunciaDetailScreenState extends ConsumerState<AdminDenunciaDetailS
                                       if (n.isEmpty) return;
                                       setState(() => _govResponsavelCtrl.text = n);
                                     },
-                                    child: const Text('Assumir com meu nome'),
+                                    child: const Text('Assumir como responsável'),
                                   ),
                               ],
                             ),

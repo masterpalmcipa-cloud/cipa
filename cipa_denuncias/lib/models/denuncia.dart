@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../core/utils/date_utils.dart';
 import 'enums.dart';
+import 'participante_comite.dart';
 
 class Denuncia {
   const Denuncia({
@@ -42,6 +43,12 @@ class Denuncia {
     this.decisaoFinal,
     this.motivoEncerramento,
     this.etapasStatusEm,
+    this.parecerFinal,
+    this.tipoDecisaoColegiado,
+    this.decisaoEm,
+    this.decididoPor,
+    this.decididoPorNome,
+    this.participantesComite = const [],
   });
 
   final String id;
@@ -88,7 +95,7 @@ class Denuncia {
   /// Risco de compliance: `baixa` | `media` | `alta` | `critica`.
   final String? complianceRisco;
 
-  /// Decisão / parecer final resumido (interno).
+  /// Complemento textual da decisão (interno); legado pode conter texto misto antes do P1b.
   final String? decisaoFinal;
 
   /// Motivo de arquivamento ou conclusão (interno).
@@ -96,6 +103,24 @@ class Denuncia {
 
   /// Timestamps da primeira entrada em cada status (chave = [StatusDenuncia.firestoreValue]).
   final Map<String, DateTime>? etapasStatusEm;
+
+  /// Parecer / análise descritiva (P1b), separado de [decisaoFinal] e do tipo objetivo.
+  final String? parecerFinal;
+
+  /// Classificação objetiva da decisão colegiada (Firestore: string estável).
+  final String? tipoDecisaoColegiado;
+
+  /// Participantes autorizados no caso (snapshot uid + nome).
+  final List<ParticipanteComiteRef> participantesComite;
+
+  /// Momento em que a decisão foi formalizada (última gravação relevante).
+  final DateTime? decisaoEm;
+
+  /// UID de quem formalizou a última decisão registrada.
+  final String? decididoPor;
+
+  /// Nome exibível (snapshot) de [decididoPor].
+  final String? decididoPorNome;
 
   factory Denuncia.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? {};
@@ -137,7 +162,23 @@ class Denuncia {
       decisaoFinal: d['decisaoFinal'] as String?,
       motivoEncerramento: d['motivoEncerramento'] as String?,
       etapasStatusEm: _parseEtapasStatusEm(d['etapasStatusEm']),
+      parecerFinal: d['parecerFinal'] as String?,
+      tipoDecisaoColegiado: d['tipoDecisaoColegiado'] as String?,
+      participantesComite: _parseParticipantesComite(d['participantesComite']),
+      decisaoEm: timestampToDateTime(d['decisaoEm']),
+      decididoPor: d['decididoPor'] as String?,
+      decididoPorNome: d['decididoPorNome'] as String?,
     );
+  }
+
+  static List<ParticipanteComiteRef> _parseParticipantesComite(dynamic raw) {
+    if (raw is! List) return const [];
+    final out = <ParticipanteComiteRef>[];
+    for (final e in raw) {
+      final p = ParticipanteComiteRef.tryParse(e);
+      if (p != null) out.add(p);
+    }
+    return out;
   }
 
   static Map<String, DateTime>? _parseEtapasStatusEm(dynamic raw) {

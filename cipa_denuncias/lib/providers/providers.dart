@@ -5,17 +5,25 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/compliance/compliance_aggregated_period.dart';
+import '../core/compliance/compliance_dashboard_metrics.dart';
+import '../core/compliance/compliance_sp_day.dart';
 import '../core/constants/masterpalm_dono.dart';
+import '../models/compliance_metricas_diaria.dart';
 import '../models/app_config_global.dart';
+import '../models/denuncia.dart';
 import '../models/empresa.dart';
+import '../models/politica_compliance.dart';
 import '../models/usuario_admin.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/usuario_admin_master_repository.dart';
 import '../repositories/denuncia_historico_repository.dart';
+import '../repositories/compliance_metricas_diarias_repository.dart';
 import '../repositories/denuncia_repository.dart';
 import '../repositories/empresa_repository.dart';
 import '../repositories/log_envio_repository.dart';
 import '../repositories/psico_sessao_repository.dart';
+import '../repositories/politica_compliance_repository.dart';
 import '../repositories/unidade_empresa_repository.dart';
 import '../repositories/empresa_integracoes_repository.dart';
 import '../repositories/denuncia_nota_interna_repository.dart';
@@ -67,6 +75,57 @@ final denunciaRepositoryProvider = Provider<DenunciaRepository>(
   (ref) => DenunciaRepository(ref.watch(firestoreProvider)),
 );
 
+/// Amostra compartilhada com o painel P1a: [DenunciaRepository.fetchForDashboard] (limite no repositório).
+final denunciasDashboardSampleProvider = FutureProvider.autoDispose<List<Denuncia>>((ref) async {
+  final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
+  if (u == null || !u.ativo) return [];
+  return ref.read(denunciaRepositoryProvider).fetchForDashboard(u.empresaId);
+});
+
+final complianceMetricasDiariasRepositoryProvider = Provider<ComplianceMetricasDiariasRepository>(
+  (ref) => ComplianceMetricasDiariasRepository(ref.watch(firestoreProvider)),
+);
+
+/// Agregação diária (dias civis America/SaoPaulo) para o período selecionado + janela anterior (tendência).
+final complianceAggregatedWindowsProvider =
+    FutureProvider.autoDispose.family<ComplianceAggregatedWindows, DashboardPeriodFilter>((ref, period) async {
+  final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
+  if (u == null || !u.ativo || u.empresaId.isEmpty) {
+    return const ComplianceAggregatedWindows();
+  }
+  if (period == DashboardPeriodFilter.todos) {
+    return const ComplianceAggregatedWindows();
+  }
+  final now = DateTime.now();
+  final w = ComplianceDashboardMetrics.windowForFilter(period, now);
+  final wPrev = ComplianceDashboardMetrics.previousWindow(period, now);
+  if (w == null) {
+    return const ComplianceAggregatedWindows();
+  }
+
+  final keysCur = ComplianceSpDay.inclusiveDayKeysBetween(w.start, w.end);
+  final keysPrev =
+      wPrev == null ? <String>[] : ComplianceSpDay.inclusiveDayKeysBetween(wPrev.start, wPrev.end);
+  final uniq = {...keysCur, ...keysPrev}.toList()..sort();
+
+  final repo = ref.read(complianceMetricasDiariasRepositoryProvider);
+  final docs = await repo.fetchByDayKeys(u.empresaId, uniq);
+  final byKey = <String, ComplianceMetricasDiaria?>{};
+  for (var i = 0; i < uniq.length; i++) {
+    byKey[uniq[i]] = i < docs.length ? docs[i] : null;
+  }
+
+  ComplianceAggregatedPeriod? merge(List<String> kk) {
+    final parts = kk.map((k) => byKey[k]).toList();
+    return ComplianceAggregatedPeriod.merge(parts, kk);
+  }
+
+  return ComplianceAggregatedWindows(
+    current: merge(keysCur),
+    previous: keysPrev.isEmpty ? null : merge(keysPrev),
+  );
+});
+
 final psicoSessaoRepositoryProvider = Provider<PsicoSessaoRepository>(
   (ref) => PsicoSessaoRepository(ref.watch(firestoreProvider)),
 );
@@ -82,6 +141,30 @@ final logEnvioRepositoryProvider = Provider<LogEnvioRepository>(
 final unidadeEmpresaRepositoryProvider = Provider<UnidadeEmpresaRepository>(
   (ref) => UnidadeEmpresaRepository(ref.watch(firestoreProvider)),
 );
+
+final politicaComplianceRepositoryProvider = Provider<PoliticaComplianceRepository>(
+  (ref) => PoliticaComplianceRepository(ref.watch(firestoreProvider)),
+);
+
+/// Políticas ativas e publicadas para o canal público `/d/:slug/politicas`.
+final politicasPublicasPorSlugProvider = FutureProvider.autoDispose.family<List<PoliticaCompliance>, String>((ref, slugRaw) async {
+  final slug = slugRaw.trim();
+  if (slug.isEmpty) return [];
+  final emp = await ref.read(empresaRepositoryProvider).getBySlug(slug);
+  if (emp == null || !emp.ativo) return [];
+  return ref.read(politicaComplianceRepositoryProvider).fetchPublicadasOrdenadas(emp.id);
+});
+
+/// Detalhe público (só ativo+publicado; caso contrário `null`).
+final politicaPublicaDetalheProvider =
+    FutureProvider.autoDispose.family<PoliticaCompliance?, ({String slug, String politicaId})>((ref, k) async {
+  final slug = k.slug.trim();
+  final pid = k.politicaId.trim();
+  if (slug.isEmpty || pid.isEmpty) return null;
+  final emp = await ref.read(empresaRepositoryProvider).getBySlug(slug);
+  if (emp == null || !emp.ativo) return null;
+  return ref.read(politicaComplianceRepositoryProvider).getByIdLeituraPublica(emp.id, pid);
+});
 
 final empresaIntegracoesRepositoryProvider = Provider<EmpresaIntegracoesRepository>(
   (ref) => EmpresaIntegracoesRepository(ref.watch(firestoreProvider)),

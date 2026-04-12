@@ -10,6 +10,7 @@ import '../../screens/admin/admin_assinatura_screen.dart';
 import '../../screens/admin/admin_verificar_email_screen.dart';
 import '../../screens/admin/admin_configuracao_screen.dart';
 import '../../screens/admin/admin_dashboard_screen.dart';
+import '../../screens/admin/admin_relatorio_consolidado_screen.dart';
 import '../../screens/admin/admin_master_screen.dart';
 import '../../screens/admin/admin_denuncia_detail_screen.dart';
 import '../../screens/admin/admin_denuncias_list_screen.dart';
@@ -17,6 +18,8 @@ import '../../screens/admin/admin_empresa_form_screen.dart';
 import '../../screens/admin/admin_empresas_screen.dart';
 import '../../screens/admin/admin_login_screen.dart';
 import '../../screens/admin/admin_onboarding_plano_screen.dart';
+import '../../screens/admin/admin_politica_compliance_form_screen.dart';
+import '../../screens/admin/admin_politicas_compliance_list_screen.dart';
 import '../../screens/admin/admin_psico_sessao_screen.dart';
 import '../../screens/admin/admin_psico_sessoes_list_screen.dart';
 import '../../models/denuncia_sucesso_extra.dart';
@@ -28,6 +31,8 @@ import '../../screens/public/public_psico_chat_screen.dart';
 import '../../screens/public/public_psico_entrada_screen.dart';
 import '../../screens/public/privacidade_lgpd_screen.dart';
 import '../../screens/public/public_psico_sucesso_screen.dart';
+import '../../screens/public/public_politica_detail_screen.dart';
+import '../../screens/public/public_politicas_list_screen.dart';
 import '../../screens/splash_screen.dart';
 import '../../widgets/admin/saas_operacional_gate.dart';
 
@@ -97,7 +102,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
 
       final user = authAsync.valueOrNull;
 
-      // Canal público de denúncia: nunca redirecionar para o painel admin.
+      // Canal público (denúncia, políticas publicadas, apoio): nunca redirecionar para o painel admin.
       if (path.startsWith('/d/') || path == '/acompanhar') {
         return null;
       }
@@ -230,6 +235,19 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/d/:slug/politicas/:politicaId',
+        builder: (context, state) => PublicPoliticaDetailScreen(
+          slug: state.pathParameters['slug'] ?? '',
+          politicaId: state.pathParameters['politicaId'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/d/:slug/politicas',
+        builder: (context, state) => PublicPoliticasListScreen(
+          slug: state.pathParameters['slug'] ?? '',
+        ),
+      ),
+      GoRoute(
         path: '/d/:slug',
         builder: (context, state) {
           final slug = state.pathParameters['slug'] ?? '';
@@ -286,8 +304,34 @@ final goRouterProvider = Provider<GoRouter>((ref) {
             builder: (context, state) => const AdminDashboardScreen(),
           ),
           GoRoute(
+            path: '/admin/relatorio-consolidado',
+            builder: (context, state) => const AdminRelatorioConsolidadoScreen(),
+          ),
+          GoRoute(
             path: '/admin/configuracao',
             builder: (context, state) => const AdminConfiguracaoScreen(),
+          ),
+          GoRoute(
+            path: '/admin/politicas-compliance',
+            builder: (context, state) => const AdminPoliticasComplianceListScreen(),
+            routes: [
+              GoRoute(
+                path: 'nova',
+                builder: (context, state) => const AdminPoliticaComplianceFormScreen(
+                  key: ValueKey('politica-nova'),
+                ),
+              ),
+              GoRoute(
+                path: ':politicaId',
+                builder: (context, state) {
+                  final id = state.pathParameters['politicaId'] ?? '';
+                  return AdminPoliticaComplianceFormScreen(
+                    key: ValueKey('politica-$id'),
+                    politicaId: id,
+                  );
+                },
+              ),
+            ],
           ),
           GoRoute(
             path: '/admin/denuncias',

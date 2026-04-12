@@ -239,12 +239,40 @@ service cloud.firestore {
         || (r.etapasStatusEm is map && r.etapasStatusEm.size() <= 40);
     }
 
+    function denunciaTipoDecisaoColegiadoOk(r) {
+      return !('tipoDecisaoColegiado' in r) || r.tipoDecisaoColegiado == null
+        || r.tipoDecisaoColegiado in [
+          '',
+          'procedente',
+          'improcedente',
+          'inconclusiva',
+          'arquivada_falta_evidencia',
+          'medida_administrativa_aplicada',
+          'outro'
+        ];
+    }
+
+    function denunciaParticipantesComiteOk(r) {
+      return !('participantesComite' in r) || r.participantesComite == null
+        || (r.participantesComite is list && r.participantesComite.size() <= 24);
+    }
+
+    function denunciaDecisaoEmOk(r) {
+      return !('decisaoEm' in r) || r.decisaoEm == null || r.decisaoEm is timestamp;
+    }
+
     function denunciaCamposComplianceOpcionaisOk(r) {
       return denunciaCampoTextoOpcionalOk(r.get('responsavelAtribuicao', null), 400)
         && denunciaCampoTextoOpcionalOk(r.get('decisaoFinal', null), 8000)
         && denunciaCampoTextoOpcionalOk(r.get('motivoEncerramento', null), 8000)
+        && denunciaCampoTextoOpcionalOk(r.get('parecerFinal', null), 12000)
         && denunciaComplianceRiscoOk(r)
-        && denunciaEtapasStatusEmOk(r);
+        && denunciaEtapasStatusEmOk(r)
+        && denunciaTipoDecisaoColegiadoOk(r)
+        && denunciaParticipantesComiteOk(r)
+        && denunciaDecisaoEmOk(r)
+        && denunciaCampoTextoOpcionalOk(r.get('decididoPor', null), 128)
+        && denunciaCampoTextoOpcionalOk(r.get('decididoPorNome', null), 300);
     }
 
     function statusDenunciaValido(s) {
@@ -403,6 +431,77 @@ service cloud.firestore {
         && usuarioAdminPodeConfigurarTenant(empresaId);
     }
 
+    // Políticas de compliance: admin do tenant; leitura pública só ativo+publicado com empresa ativa.
+    function politicaComplianceTipoValido(t) {
+      return t is string
+        && t in [
+          'codigo_conduta',
+          'politica_antiassedio',
+          'politica_etica',
+          'politica_nao_retaliacao',
+          'outro'
+        ];
+    }
+
+    function politicaComplianceResumoOk(d) {
+      return !d.keys().hasAny(['resumo'])
+        || d.get('resumo', null) == null
+        || (d.resumo is string && d.resumo.size() <= 600);
+    }
+
+    function politicaComplianceDocumentoValido(d) {
+      return politicaComplianceTipoValido(d.get('tipo', ''))
+        && d.get('titulo', '') is string
+        && d.get('titulo', '').size() >= 1
+        && d.get('titulo', '').size() <= 320
+        && d.get('conteudo', '') is string
+        && d.get('conteudo', '').size() >= 1
+        && d.get('conteudo', '').size() <= 200000
+        && d.get('versao', '') is string
+        && d.get('versao', '').size() >= 1
+        && d.get('versao', '').size() <= 48
+        && d.get('ativo', false) is bool
+        && d.get('publicado', false) is bool
+        && d.get('ordem', 0) is int
+        && d.get('criadoPor', '') is string
+        && d.get('atualizadoPor', '') is string
+        && politicaComplianceResumoOk(d);
+    }
+
+    // Métricas de compliance agregadas (somente leitura admin; escrita só Cloud Functions).
+    match /empresas/{empresaId}/compliance_metricas_diarias/{diaId} {
+      allow read: if isActiveAdmin() && ownsEmpresa(empresaId) || isDonoMasterPalm();
+      allow write: if false;
+    }
+
+    match /empresas/{empresaId}/politicas_compliance/{politicaId} {
+      allow read: if isActiveAdmin() && ownsEmpresa(empresaId)
+        || (
+          exists(/databases/$(database)/documents/empresas/$(empresaId))
+          && get(/databases/$(database)/documents/empresas/$(empresaId)).data.ativo == true
+          && resource.data.empresaId == empresaId
+          && resource.data.ativo == true
+          && resource.data.publicado == true
+        );
+      allow create: if isActiveAdmin()
+        && ownsEmpresa(empresaId)
+        && adminPodeEditarCadastroEmpresa()
+        && usuarioAdminPodeConfigurarTenant(empresaId)
+        && request.resource.data.empresaId == empresaId
+        && politicaComplianceDocumentoValido(request.resource.data);
+      allow update: if isActiveAdmin()
+        && ownsEmpresa(empresaId)
+        && adminPodeEditarCadastroEmpresa()
+        && usuarioAdminPodeConfigurarTenant(empresaId)
+        && resource.data.empresaId == empresaId
+        && request.resource.data.empresaId == empresaId
+        && request.resource.data.empresaId == resource.data.empresaId
+        && request.resource.data.get('criadoPor', null) == resource.data.get('criadoPor', null)
+        && request.resource.data.get('createdAt', null) == resource.data.get('createdAt', null)
+        && politicaComplianceDocumentoValido(request.resource.data);
+      allow delete: if false;
+    }
+
     // Telemetria/auditoria de segurança — apenas backend (futuro).
     match /seguranca_audit_logs/{id} {
       allow read, write: if false;
@@ -504,7 +603,13 @@ service cloud.firestore {
               'complianceRisco',
               'decisaoFinal',
               'motivoEncerramento',
-              'etapasStatusEm'
+              'etapasStatusEm',
+              'parecerFinal',
+              'tipoDecisaoColegiado',
+              'participantesComite',
+              'decisaoEm',
+              'decididoPor',
+              'decididoPorNome'
             ]))
         || publicPatchSomenteImagemUrl(denunciaId);
 

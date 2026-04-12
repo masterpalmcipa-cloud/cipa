@@ -1,6 +1,7 @@
 import '../models/denuncia.dart';
 import '../models/denuncia_historico.dart';
 import '../models/enums.dart';
+import '../models/participante_comite.dart';
 import '../repositories/denuncia_historico_repository.dart';
 import '../repositories/denuncia_repository.dart';
 
@@ -89,7 +90,7 @@ class DenunciaAdminService {
     await _denuncias.updateObservacaoInterna(denunciaId, observacaoInterna);
   }
 
-  /// Campos de governança (sem mudança de status). Registra trilha em [DenunciaHistorico].
+  /// Campos de governança + comitê/decisão (P1b), sem mudança de status. Trilha em [DenunciaHistorico].
   Future<void> salvarPainelCompliance({
     required Denuncia atual,
     required String uid,
@@ -97,17 +98,41 @@ class DenunciaAdminService {
     required ClassificacaoRiscoCompliance risco,
     String? decisaoFinal,
     String? motivoEncerramento,
+    String? parecerFinal,
+    TipoDecisaoColegiado tipoDecisao = TipoDecisaoColegiado.naoDefinido,
+    List<ParticipanteComiteRef> participantesComite = const [],
+    String? formalizadoPorNome,
   }) async {
     final riscoStr = risco == ClassificacaoRiscoCompliance.naoDefinido ? null : risco.firestoreValue;
     final res = responsavelAtribuicao?.trim();
     final dec = decisaoFinal?.trim();
     final mot = motivoEncerramento?.trim();
+    final par = parecerFinal?.trim();
+
+    final tipoStr = tipoDecisao == TipoDecisaoColegiado.naoDefinido ? null : tipoDecisao.firestoreValue;
 
     final resIgual = (atual.responsavelAtribuicao ?? '').trim() == (res ?? '');
     final riscoIgual = (atual.complianceRisco ?? '') == (riscoStr ?? '');
     final decIgual = (atual.decisaoFinal ?? '').trim() == (dec ?? '');
     final motIgual = (atual.motivoEncerramento ?? '').trim() == (mot ?? '');
-    if (resIgual && riscoIgual && decIgual && motIgual) {
+    final parIgual = (atual.parecerFinal ?? '').trim() == (par ?? '');
+    final tipoIgual = (atual.tipoDecisaoColegiado ?? '') == (tipoStr ?? '');
+    final partIgual = _participantesIguais(atual.participantesComite, participantesComite);
+
+    final mudouBlocoDecisao = !parIgual || !tipoIgual || !decIgual;
+
+    var decisaoEm = atual.decisaoEm;
+    var decididoPor = atual.decididoPor;
+    var decididoPorNome = atual.decididoPorNome;
+
+    if (mudouBlocoDecisao) {
+      decisaoEm = DateTime.now();
+      decididoPor = uid;
+      final fn = formalizadoPorNome?.trim();
+      decididoPorNome = (fn == null || fn.isEmpty) ? null : fn;
+    }
+
+    if (resIgual && riscoIgual && decIgual && motIgual && parIgual && tipoIgual && partIgual) {
       return;
     }
 
@@ -117,13 +142,52 @@ class DenunciaAdminService {
       complianceRisco: riscoStr,
       decisaoFinal: dec?.isEmpty ?? true ? null : dec,
       motivoEncerramento: mot?.isEmpty ?? true ? null : mot,
+      parecerFinal: par?.isEmpty ?? true ? null : par,
+      tipoDecisaoColegiado: tipoStr,
+      participantesComite: participantesComite,
+      decisaoEm: decisaoEm,
+      decididoPor: decididoPor,
+      decididoPorNome: decididoPorNome,
     );
 
     final partes = <String>[];
-    if ((res ?? '').isNotEmpty) partes.add('Responsável: $res');
-    if (riscoStr != null) partes.add('Risco: ${ClassificacaoRiscoCompliance.fromString(riscoStr).labelPt}');
-    if ((dec ?? '').isNotEmpty) partes.add('Decisão/parecer: $dec');
-    if ((mot ?? '').isNotEmpty) partes.add('Motivo encerramento: $mot');
+    if (!resIgual) {
+      partes.add((res ?? '').isNotEmpty ? 'Responsável: $res' : 'Responsável removido');
+    }
+    if (!riscoIgual) {
+      partes.add(
+        riscoStr != null
+            ? 'Risco: ${ClassificacaoRiscoCompliance.fromString(riscoStr).labelPt}'
+            : 'Risco: (não definido)',
+      );
+    }
+    if (!parIgual) {
+      partes.add((par ?? '').isNotEmpty ? 'Parecer final atualizado' : 'Parecer final removido');
+    }
+    if (!tipoIgual) {
+      partes.add(
+        tipoStr != null
+            ? 'Tipo de decisão: ${TipoDecisaoColegiado.fromString(tipoStr).labelPt}'
+            : 'Tipo de decisão: (não definido)',
+      );
+    }
+    if (!decIgual) {
+      partes.add((dec ?? '').isNotEmpty ? 'Complemento da decisão (texto) atualizado' : 'Complemento da decisão removido');
+    }
+    if (!partIgual) {
+      partes.add(
+        participantesComite.isEmpty
+            ? 'Participantes do comitê removidos'
+            : 'Participantes: ${participantesComite.map((p) => p.nome.isNotEmpty ? p.nome : p.uid).join(', ')}',
+      );
+    }
+    if (!motIgual) {
+      partes.add((mot ?? '').isNotEmpty ? 'Motivo encerramento: $mot' : 'Motivo encerramento removido');
+    }
+    if (mudouBlocoDecisao && decisaoEm != null) {
+      partes.add('Formalização da decisão registrada neste salvamento');
+    }
+
     final texto = partes.isEmpty ? 'Campos de governança atualizados.' : partes.join(' · ');
 
     await _historico.add(
@@ -137,6 +201,16 @@ class DenunciaAdminService {
         tipoEvento: HistoricoDenunciaTipo.mudancaGovernanca,
       ),
     );
+  }
+
+  bool _participantesIguais(List<ParticipanteComiteRef> a, List<ParticipanteComiteRef> b) {
+    if (a.length != b.length) return false;
+    final aa = [...a]..sort((x, y) => x.uid.compareTo(y.uid));
+    final bb = [...b]..sort((x, y) => x.uid.compareTo(y.uid));
+    for (var i = 0; i < aa.length; i++) {
+      if (aa[i].uid != bb[i].uid || aa[i].nome != bb[i].nome) return false;
+    }
+    return true;
   }
 
   Future<void> arquivar({

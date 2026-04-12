@@ -1,7 +1,7 @@
 import "./admin_init";
 import * as admin from "firebase-admin";
 import { setGlobalOptions } from "firebase-functions/v2";
-import { onDocumentCreated, onDocumentUpdated } from "firebase-functions/v2/firestore";
+import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
 import { defineSecret, defineString } from "firebase-functions/params";
 
@@ -64,6 +64,15 @@ import {
 } from "./services/fcm_tenant_notify";
 import { resolveWhatsappEnvForEmpresa } from "./services/whatsapp_env_resolver";
 import { executarSalvarWhatsappCloudApi, type SalvarWhatsappCloudApiPayload } from "./services/salvar_whatsapp_cloud_api";
+import {
+  applyDenunciaCreate,
+  applyDenunciaDelete,
+  applyDenunciaUpdate,
+} from "./services/compliance_metricas_diarias";
+import {
+  executarRebuildComplianceMetricasDiarias,
+  type RebuildComplianceMetricasPayload,
+} from "./services/rebuild_compliance_metricas_callable";
 
 const db = admin.firestore();
 
@@ -731,6 +740,70 @@ export const espelharSaasBillingLegado = onCall(
       const msg = e instanceof Error ? e.message : String(e);
       logger.error("espelharSaasBillingLegado", { msg });
       throw new HttpsError("internal", "Falha ao sincronizar assinatura.");
+    }
+  },
+);
+
+/** Agregação diária de compliance (coorte por dia civil America/SaoPaulo na data de criação). */
+export const onDenunciaCreatedComplianceMetricas = onDocumentCreated(
+  { document: "denuncias/{denunciaId}", region: "southamerica-east1" },
+  async (event) => {
+    const data = event.data?.data();
+    if (!data) return;
+    try {
+      await applyDenunciaCreate(db, data as Record<string, unknown>);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.error("onDenunciaCreatedComplianceMetricas", { msg });
+    }
+  },
+);
+
+export const onDenunciaUpdatedComplianceMetricas = onDocumentUpdated(
+  { document: "denuncias/{denunciaId}", region: "southamerica-east1" },
+  async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    if (!after) return;
+    try {
+      await applyDenunciaUpdate(
+        db,
+        (before ?? {}) as Record<string, unknown>,
+        after as Record<string, unknown>,
+      );
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.error("onDenunciaUpdatedComplianceMetricas", { msg });
+    }
+  },
+);
+
+export const onDenunciaDeletedComplianceMetricas = onDocumentDeleted(
+  { document: "denuncias/{denunciaId}", region: "southamerica-east1" },
+  async (event) => {
+    const data = event.data?.data();
+    if (!data) return;
+    try {
+      await applyDenunciaDelete(db, data as Record<string, unknown>);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.error("onDenunciaDeletedComplianceMetricas", { msg });
+    }
+  },
+);
+
+/** Rebuild idempotente dos documentos diários (admin / dono MasterPalm). */
+export const rebuildComplianceMetricasDiarias = onCall(
+  { invoker: "public", region: "southamerica-east1" },
+  async (request) => {
+    try {
+      const data = request.data as RebuildComplianceMetricasPayload;
+      return await executarRebuildComplianceMetricasDiarias(db, request, data);
+    } catch (e: unknown) {
+      if (e instanceof HttpsError) throw e;
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.error("rebuildComplianceMetricasDiarias", { msg });
+      throw new HttpsError("internal", `rebuildComplianceMetricasDiarias: ${msg}`.slice(0, 500));
     }
   },
 );
