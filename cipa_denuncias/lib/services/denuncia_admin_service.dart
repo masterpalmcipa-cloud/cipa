@@ -94,7 +94,7 @@ class DenunciaAdminService {
     required Denuncia atual,
     required String uid,
     String? responsavelAtribuicao,
-    ClassificacaoRiscoCompliance risco,
+    required ClassificacaoRiscoCompliance risco,
     String? decisaoFinal,
     String? motivoEncerramento,
   }) async {

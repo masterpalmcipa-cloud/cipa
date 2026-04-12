@@ -152,7 +152,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Período de teste: termina em ${formatDateTimePt(usuario!.trialFim)}. '
+                            'Período de teste: termina em ${formatDateTimePt(usuario.trialFim)}. '
                             'Após essa data, é necessário concluir a assinatura (Mercado Pago) em Assinatura MasterPalm para manter o acesso operacional.',
                             style: Theme.of(context).textTheme.bodyMedium,
                           ),
@@ -258,24 +258,27 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                   Text('Por status', style: Theme.of(context).textTheme.labelLarge),
                   const SizedBox(height: 6),
                   ..._nonZeroMapRows(
+                    context,
                     byStatus.map((k, v) => MapEntry(k.labelPt, v)),
                   ),
                   const SizedBox(height: 12),
                   Text('Por prioridade', style: Theme.of(context).textTheme.labelLarge),
                   const SizedBox(height: 6),
                   ..._nonZeroMapRows(
+                    context,
                     byPri.map((k, v) => MapEntry(k.labelPt, v)),
                   ),
                   const SizedBox(height: 12),
                   Text('Por categoria', style: Theme.of(context).textTheme.labelLarge),
                   const SizedBox(height: 6),
                   ..._nonZeroMapRows(
+                    context,
                     byCat.map((k, v) => MapEntry(k.labelPt, v)),
                   ),
                   const SizedBox(height: 12),
                   Text('Por unidade / setor', style: Theme.of(context).textTheme.labelLarge),
                   const SizedBox(height: 6),
-                  ..._sortedStringMapRows(byUn),
+                  ..._sortedStringMapRows(context, byUn),
                 ],
               ),
             ),
@@ -488,7 +491,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     return '${t.arrow} $sign${p.toStringAsFixed(0)}% vs anterior';
   }
 
-  List<Widget> _nonZeroMapRows(Map<String, int> m) {
+  List<Widget> _nonZeroMapRows(BuildContext context, Map<String, int> m) {
     final entries = m.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     if (entries.isEmpty) {
@@ -514,7 +517,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
         .toList();
   }
 
-  List<Widget> _sortedStringMapRows(Map<String, int> m) {
+  List<Widget> _sortedStringMapRows(BuildContext context, Map<String, int> m) {
     final entries = m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     if (entries.every((e) => e.value == 0)) {
       return [

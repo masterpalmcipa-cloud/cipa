@@ -71,8 +71,6 @@ class IntTrend {
 class ComplianceDashboardMetrics {
   ComplianceDashboardMetrics._();
 
-  static DateTime _nowTruncated(DateTime now) => now;
-
   /// [inclusiveEnd] — típico `DateTime.now()`.
   static ({DateTime start, DateTime end})? windowForFilter(
     DashboardPeriodFilter filter,
@@ -80,7 +78,7 @@ class ComplianceDashboardMetrics {
   ) {
     final d = filter.duration;
     if (d == null) return null;
-    final end = _nowTruncated(inclusiveEnd);
+    final end = inclusiveEnd;
     final start = end.subtract(d);
     return (start: start, end: end);
   }
