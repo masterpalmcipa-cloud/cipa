@@ -31,9 +31,11 @@ class SaasBillingService {
   }
 
   /// Cancela renovação futura; acesso até a data de fim da vigência atual.
-  Future<void> cancelarRenovacaoAssinatura() async {
+  /// Dentro da garantia de 7 dias (1º Pro), solicita reembolso integral no Mercado Pago.
+  Future<Map<String, dynamic>> cancelarRenovacaoAssinatura() async {
     try {
-      await _functions.httpsCallable('cancelarRenovacaoSaas').call();
+      final res = await _functions.httpsCallable('cancelarRenovacaoSaas').call();
+      return Map<String, dynamic>.from(res.data as Map? ?? {});
     } on FirebaseFunctionsException catch (e) {
       throw AppException(e.message ?? 'Não foi possível cancelar a renovação.');
     }

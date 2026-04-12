@@ -1527,6 +1527,23 @@ class _FilialEditorDialogState extends ConsumerState<_FilialEditorDialog> {
       final empFresh = await ref.read(empresaRepositoryProvider).getById(widget.empresa.id) ?? widget.empresa;
 
       if (ex == null) {
+        final maxFilial = SaasAccessPolicy.maxFiliaisAtivasPermitidas(
+          empresa: empFresh,
+          usuario: usuario,
+        );
+        if (maxFilial <= 0) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'O plano grátis inclui apenas a matriz (sem filiais adicionais). '
+                  'Assine um plano Pro para cadastrar filiais.',
+                ),
+              ),
+            );
+          }
+          return;
+        }
         final precisa = SaasAccessPolicy.precisaPagarNovaFilial(
           empresa: empFresh,
           usuario: usuario,
@@ -1927,11 +1944,13 @@ class _FiliaisDenunciaCard extends ConsumerWidget {
                             Text('Plano: ${plano.labelComercial}', style: Theme.of(context).textTheme.bodySmall),
                             Text(
                               maxFiliais >= 999
-                                  ? 'Filiais ativas no canal: $ativasCanal (cota ilimitada neste modo)'
-                                  : 'Filiais ativas no canal: $ativasCanal • Vagas em uso: $ocupandoCota / $maxFiliais',
+                                  ? 'Filiais ativas no canal: $ativasCanal (cota ampliada — suporte MasterPalm)'
+                                  : maxFiliais <= 0
+                                      ? 'Plano atual: apenas matriz — nenhuma filial adicional no canal.'
+                                      : 'Filiais ativas no canal: $ativasCanal • Vagas em uso: $ocupandoCota / $maxFiliais',
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
-                            if (maxFiliais < 999)
+                            if (maxFiliais > 0 && maxFiliais < 999)
                               Text(
                                 'Inclusas no plano (ativas): $inclusasAtivas • Extras ativadas (taxa única): $extrasAtivadas',
                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -1945,7 +1964,9 @@ class _FiliaisDenunciaCard extends ConsumerWidget {
                     const SizedBox(height: 12),
                     if (list.isEmpty)
                       Text(
-                        'Nenhuma filial cadastrada.',
+                        maxFiliais <= 0
+                            ? 'Nenhuma filial cadastrada. No plano grátis o canal usa só a matriz; filiais exigem plano Pro.'
+                            : 'Nenhuma filial cadastrada. A primeira filial costuma estar inclusa no plano; as seguintes podem gerar taxa única.',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: Theme.of(context).colorScheme.onSurfaceVariant,
                             ),
@@ -2097,19 +2118,29 @@ class _FiliaisDenunciaCard extends ConsumerWidget {
                     if (podeEditar) ...[
                       const SizedBox(height: 8),
                       FilledButton.icon(
-                        onPressed: () async {
-                          final u0 = ref.read(currentUsuarioAdminProvider).valueOrNull;
-                          if (u0 == null || !context.mounted) return;
-                          final empFresh =
-                              await ref.read(empresaRepositoryProvider).getById(empresa.id) ?? empresa;
-                          if (!context.mounted) return;
-                          await _abrirDialogFilial(
-                            context,
-                            empresa: empFresh,
-                            unidadesParaCota: list,
-                            proximaOrdemSugestao: _proximaOrdemFilial(list),
-                          );
-                        },
+                        onPressed: maxFiliais <= 0
+                            ? () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Plano grátis: apenas matriz. Assine um plano Pro para adicionar filiais.',
+                                    ),
+                                  ),
+                                );
+                              }
+                            : () async {
+                                final u0 = ref.read(currentUsuarioAdminProvider).valueOrNull;
+                                if (u0 == null || !context.mounted) return;
+                                final empFresh =
+                                    await ref.read(empresaRepositoryProvider).getById(empresa.id) ?? empresa;
+                                if (!context.mounted) return;
+                                await _abrirDialogFilial(
+                                  context,
+                                  empresa: empFresh,
+                                  unidadesParaCota: list,
+                                  proximaOrdemSugestao: _proximaOrdemFilial(list),
+                                );
+                              },
                         icon: const Icon(Icons.add_business_outlined),
                         label: const Text('Nova filial'),
                       ),

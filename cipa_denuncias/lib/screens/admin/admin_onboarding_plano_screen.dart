@@ -30,6 +30,10 @@ class _AdminOnboardingPlanoScreenState extends ConsumerState<AdminOnboardingPlan
       final precisa = res['precisaCheckout'] == true;
       if (!mounted) return;
       if (!precisa) {
+        // Evita corrida com SaasOperacionalGate: stream da empresa pode estar defasado
+        // após a callable; sem invalidar, o gate pode reenviar a /admin/onboarding-plano e a
+        // segunda chamada retorna "já foi concluída".
+        ref.invalidate(empresaAdminStreamProvider);
         await ref.read(saasBillingServiceProvider).espelharBillingLegado();
         if (!mounted) return;
         context.go('/admin/dashboard');
@@ -61,9 +65,17 @@ class _AdminOnboardingPlanoScreenState extends ConsumerState<AdminOnboardingPlan
       );
       context.go('/admin/assinatura');
     } on AppException catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      if (!mounted) return;
+      // Idempotência: escolha já persistida (ex.: duplo clique ou corrida com o gate).
+      final msg = e.message.toLowerCase();
+      if (msg.contains('já foi concluída') || msg.contains('ja foi concluida')) {
+        ref.invalidate(empresaAdminStreamProvider);
+        await ref.read(saasBillingServiceProvider).espelharBillingLegado();
+        if (!mounted) return;
+        context.go('/admin/dashboard');
+        return;
       }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Erro: $e')));

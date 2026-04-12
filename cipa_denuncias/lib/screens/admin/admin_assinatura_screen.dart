@@ -84,28 +84,53 @@ class _AdminAssinaturaScreenState extends ConsumerState<AdminAssinaturaScreen>
   }
 
   Future<void> _cancelarRenovacao() async {
+    final empresa = ref.read(empresaAdminStreamProvider).valueOrNull;
+    final usuario = ref.read(currentUsuarioAdminProvider).valueOrNull;
+    final billing = empresa?.saasBilling;
+    final garantiaAte = billing?.garantiaReembolsoAte;
+    final st = (billing?.assinaturaStatus ?? usuario?.assinaturaStatus ?? '').toLowerCase();
+    final rawPlano = (billing?.planoContrato ?? usuario?.planoContrato ?? '').trim().toLowerCase();
+    final proPlano =
+        rawPlano == 'mensal' || rawPlano == 'trimestral' || rawPlano == 'anual';
+    final emGarantia = billing?.garantiaReembolsoEfetuado != true &&
+        garantiaAte != null &&
+        DateTime.now().isBefore(garantiaAte) &&
+        proPlano &&
+        (st == 'ativa' || st == 'em_trial');
+
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Cancelar renovação?'),
-        content: const Text(
-          'Você continua com acesso ao painel até o fim do período já pago. '
-          'Depois dessa data, será necessário assinar de novo para voltar a usar as funções operacionais.',
+        title: Text(emGarantia ? 'Cancelar na garantia de 7 dias?' : 'Cancelar renovação?'),
+        content: Text(
+          emGarantia
+              ? 'Seu primeiro pagamento Pro está dentro da garantia. Ao confirmar, o valor será reembolsado '
+                  'integralmente pelo Mercado Pago (o prazo no cartão/conta depende do banco emissor) e o plano '
+                  'voltará ao grátis sem acesso operacional até novo teste ou assinatura.'
+              : 'Você continua com acesso ao painel até o fim do período já pago. '
+                  'Depois dessa data, será necessário assinar de novo para voltar a usar as funções operacionais.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Voltar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar cancelamento')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirmar')),
         ],
       ),
     );
     if (ok != true || !mounted) return;
     setState(() => _cancelandoRenovacao = true);
     try {
-      await ref.read(saasBillingServiceProvider).cancelarRenovacaoAssinatura();
+      final res = await ref.read(saasBillingServiceProvider).cancelarRenovacaoAssinatura();
       await ref.read(saasBillingServiceProvider).espelharBillingLegado();
       if (!mounted) return;
+      final reembolso = res['reembolsoGarantia'] == true;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Renovação cancelada. O acesso permanece até o fim da vigência atual.')),
+        SnackBar(
+          content: Text(
+            reembolso
+                ? 'Reembolso solicitado. O plano foi atualizado; o valor retorna pelo Mercado Pago conforme regras do meio de pagamento.'
+                : 'Renovação cancelada. O acesso permanece até o fim da vigência atual.',
+          ),
+        ),
       );
     } on AppException catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -253,6 +278,8 @@ class _ResumoTab extends StatelessWidget {
         : PlanoContratoAdmin.fromFirestore(rawPlano.isEmpty ? null : rawPlano) ?? PlanoContratoAdmin.free;
     final status = (billing?.assinaturaStatus ?? usuario.assinaturaStatus ?? '—').toString();
     final renovacaoCancelada = billing?.renovacaoCancelada ?? false;
+    final garantiaAte = billing?.garantiaReembolsoAte;
+    final garantiaOk = billing?.garantiaReembolsoEfetuado == true;
     final trialFim = billing?.trialFim ?? usuario.trialFim;
     final expira = billing?.assinaturaExpiraEm ?? usuario.assinaturaExpiraEm;
     final slots = billing?.filiaisSlotsPagos ?? usuario.filiaisSlotsPagos ?? 0;
@@ -268,8 +295,14 @@ class _ResumoTab extends StatelessWidget {
     };
 
     final stLower = status.toLowerCase();
+    final pcLower = rawPlano.toLowerCase();
     final podeCancelarRenovacao =
         liberada && !renovacaoCancelada && (stLower == 'ativa' || stLower == 'em_trial');
+    final mostrarGarantia = garantiaAte != null &&
+        !garantiaOk &&
+        (pcLower == 'mensal' || pcLower == 'trimestral' || pcLower == 'anual') &&
+        (stLower == 'ativa' || stLower == 'em_trial') &&
+        DateTime.now().isBefore(garantiaAte);
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -324,6 +357,17 @@ class _ResumoTab extends StatelessWidget {
                   'Unidades adicionais ativadas',
                   '$slots (taxa única por unidade além da primeira)',
                 ),
+                if (mostrarGarantia) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Garantia de 7 dias: cancelamento com reembolso integral até ${df.format(garantiaAte)} '
+                    '(use o botão abaixo).',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.tertiary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ],
                 if (renovacaoCancelada) ...[
                   const SizedBox(height: 10),
                   Text(
@@ -412,8 +456,9 @@ class _PlanosTab extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'O plano grátis inclui 7 dias de teste no primeiro acesso. Nos planos Pro, após o pagamento confirmado '
-          'você ganha mais 7 dias de bônus na primeira assinatura paga (uma vez por conta). '
+          'O plano grátis inclui 7 dias de teste no primeiro acesso. No primeiro pagamento Pro você ganha mais 7 dias '
+          'de bônus na vigência (uma vez por conta). Nos primeiros 7 dias após esse pagamento você pode cancelar por '
+          'aqui: o valor é reembolsado integralmente pelo Mercado Pago e o plano volta ao grátis. '
           'Unidades adicionais: taxa única de ativação.',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
         ),

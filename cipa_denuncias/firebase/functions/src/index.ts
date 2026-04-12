@@ -641,16 +641,20 @@ export const concluirOnboardingPlanoSaas = onCall(
   },
 );
 
-/** Cancela renovação futura; acesso até o fim da vigência atual. */
+/** Cancela renovação futura; acesso até o fim da vigência atual. Na garantia de 7 dias (1º Pro), reembolso integral. */
 export const cancelarRenovacaoSaas = onCall(
-  { invoker: "public", region: "southamerica-east1" },
+  {
+    invoker: "public",
+    region: "southamerica-east1",
+    secrets: [MERCADOPAGO_SAAS_ACCESS_TOKEN],
+  },
   async (request) => {
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Login obrigatório.");
     }
     assertCriticalAppCheck(request);
     try {
-      return await executarCancelarRenovacaoSaas(db, request.auth.uid);
+      return await executarCancelarRenovacaoSaas(db, MERCADOPAGO_SAAS_ACCESS_TOKEN.value(), request.auth.uid);
     } catch (e: unknown) {
       if (e instanceof HttpsError) throw e;
       const msg = e instanceof Error ? e.message : String(e);

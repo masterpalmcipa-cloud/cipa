@@ -164,6 +164,19 @@ service cloud.firestore {
         || isDonoMasterPalm();
     }
 
+    // Só plano Pro (mensal/trimestral/anual) em empresas.saasBilling pode criar filiais (matriz = zero docs em unidades).
+    function saasBillingIndicaPlanoPro(sb) {
+      return sb != null && (
+        sb.get('planoContrato', '') == 'mensal'
+        || sb.get('planoContrato', '') == 'trimestral'
+        || sb.get('planoContrato', '') == 'anual'
+      );
+    }
+
+    function empresaTenantPodeCriarFilial(empresaId) {
+      return saasBillingIndicaPlanoPro(empresaDoc(empresaId).get('saasBilling', null));
+    }
+
     // Cliente não pode simular filial paga ativa (ativação só via webhook/backend).
     function unidadeCreateNaoSimulaFilialPaga(r) {
       return !(r.get('activationType', '') == 'paid_extra' && r.get('statusFilial', '') == 'ativa');
@@ -346,7 +359,8 @@ service cloud.firestore {
         && ownsEmpresa(empresaId)
         && adminPodeEditarCadastroEmpresa()
         && usuarioAdminPodeConfigurarTenant(empresaId)
-        && unidadeCreateNaoSimulaFilialPaga(request.resource.data);
+        && unidadeCreateNaoSimulaFilialPaga(request.resource.data)
+        && (isDonoMasterPalm() || empresaTenantPodeCriarFilial(empresaId));
       allow update: if isActiveAdmin()
         && ownsEmpresa(empresaId)
         && adminPodeEditarCadastroEmpresa()

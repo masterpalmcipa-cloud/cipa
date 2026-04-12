@@ -15,6 +15,8 @@ class SaasBilling {
     this.onboardingPlanoPendente = false,
     this.renovacaoCancelada = false,
     this.primeiroPagamentoProBonusAplicado = false,
+    this.garantiaReembolsoAte,
+    this.garantiaReembolsoEfetuado = false,
   });
 
   final String? planoContrato;
@@ -35,6 +37,12 @@ class SaasBilling {
   /// Bônus de 7 dias no primeiro pagamento de plano pago (servidor).
   final bool primeiroPagamentoProBonusAplicado;
 
+  /// Fim da janela de garantia (reembolso integral do 1º Pro) — definido no webhook de pagamento.
+  final DateTime? garantiaReembolsoAte;
+
+  /// Reembolso pela garantia já processado (Mercado Pago).
+  final bool garantiaReembolsoEfetuado;
+
   static SaasBilling? fromMap(dynamic raw) {
     if (raw is! Map) return null;
     final m = raw.map((k, v) => MapEntry(k.toString(), v));
@@ -50,6 +58,8 @@ class SaasBilling {
       onboardingPlanoPendente: m['onboardingPlanoPendente'] as bool? ?? false,
       renovacaoCancelada: m['renovacaoCancelada'] as bool? ?? false,
       primeiroPagamentoProBonusAplicado: m['primeiroPagamentoProBonusAplicado'] as bool? ?? false,
+      garantiaReembolsoAte: timestampToDateTime(m['garantiaReembolsoAte']),
+      garantiaReembolsoEfetuado: m['garantiaReembolsoEfetuado'] as bool? ?? false,
     );
   }
 }

@@ -92,18 +92,21 @@ class SaasAccessPolicy {
     return false;
   }
 
-  /// Limite de filiais ativas: 1 inclusa + slots pagos (somente tenants com plano pago e billing definido).
+  /// Limite de filiais na subcoleção `unidades` (matriz = sem filiais cadastradas).
+  /// Plano grátis / pendente: **0** filiais. Pago: **1** inclusa + [SaasBilling.filiaisSlotsPagos].
+  /// Dono MasterPalm: valor alto para suporte (UI trata como cota ampliada).
   static int maxFiliaisAtivasPermitidas({
     required Empresa? empresa,
     required UsuarioAdmin? usuario,
   }) {
-    if (usuario == null || !usuario.ativo) return 999;
+    if (usuario == null || !usuario.ativo) return 0;
+    if (usuario.isDonoApp) return 999;
     final billing = empresa?.saasBilling;
     final plano = (billing?.planoContrato ?? usuario.planoContrato ?? 'free').trim().toLowerCase();
-    if (plano == 'free' || plano.isEmpty || plano == 'pendente_escolha') return 999;
-    if (!_planoEhPago(plano)) return 999;
-    if (billing == null) return 999;
-    return 1 + billing.filiaisSlotsPagos;
+    if (plano == 'free' || plano.isEmpty || plano == 'pendente_escolha') return 0;
+    if (!_planoEhPago(plano)) return 0;
+    final slots = billing?.filiaisSlotsPagos ?? usuario.filiaisSlotsPagos ?? 0;
+    return 1 + slots;
   }
 
   /// Filiais que consomem cota: ativas no canal + pré-cadastros aguardando pagamento (não cancelados).
@@ -119,7 +122,7 @@ class SaasAccessPolicy {
   }) {
     if (!isNovaFilial) return false;
     final max = maxFiliaisAtivasPermitidas(empresa: empresa, usuario: usuario);
-    if (max >= 999) return false;
+    if (max <= 0 || max >= 999) return false;
     return countUnidadesOcupandoCota(unidades) >= max;
   }
 }

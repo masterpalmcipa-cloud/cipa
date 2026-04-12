@@ -83,3 +83,37 @@ export async function buscarPagamentoMp(
     return null;
   }
 }
+
+/**
+ * Reembolso total do pagamento (garantia 7 dias — primeiro Pro).
+ * @see https://www.mercadopago.com.br/developers/pt/reference/chargebacks/_payments_id/refunds/post
+ */
+export async function reembolsarPagamentoTotal(
+  accessToken: string,
+  paymentId: string,
+): Promise<{ ok: true; raw: Record<string, unknown> } | { ok: false; status: number; body: string }> {
+  const id = paymentId.trim();
+  if (!id) {
+    return { ok: false, status: 0, body: "payment_id_vazio" };
+  }
+  const res = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(id)}/refunds`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({}),
+  });
+  const text = await res.text();
+  let parsed: Record<string, unknown> = {};
+  try {
+    parsed = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    /* ignore */
+  }
+  if (!res.ok) {
+    logger.warn("MP reembolso falhou", { status: res.status, id, text: text.slice(0, 500) });
+    return { ok: false, status: res.status, body: text.slice(0, 800) };
+  }
+  return { ok: true, raw: parsed };
+}

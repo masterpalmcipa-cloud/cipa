@@ -156,6 +156,13 @@ export async function processarPagamentoSaasSeAprovado(
         "saasBilling.primeiroPagamentoProBonusAplicado": true,
         "saasBilling.updatedAt": admin.firestore.FieldValue.serverTimestamp(),
       };
+      if (!bonusJa) {
+        empPatch["saasBilling.garantiaReembolsoAte"] = admin.firestore.Timestamp.fromMillis(
+          now.toMillis() + trialMs,
+        );
+        empPatch["saasBilling.garantiaReembolsoPagamentoMpId"] = pid;
+        empPatch["saasBilling.garantiaReembolsoEfetuado"] = false;
+      }
       if (!ownerUid && buyerUid) {
         empPatch["saasBilling.ownerUserId"] = buyerUid;
       }

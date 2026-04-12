@@ -38,6 +38,9 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
   final _formKey = GlobalKey<FormState>();
   bool _loading = false;
   bool _modoCadastro = false;
+  /// Evita flash "sem perfil" enquanto o primeiro snapshot de `usuarios_admin` chega após o Auth.
+  bool _iniciouDelaySemPerfil = false;
+  bool _podeMostrarErroSemPerfil = false;
 
   @override
   void initState() {
@@ -153,7 +156,32 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
     final auth = ref.watch(authStateProvider);
     final admin = ref.watch(currentUsuarioAdminProvider);
 
-    if (auth.valueOrNull != null && !auth.isLoading && !admin.isLoading && admin.valueOrNull == null) {
+    final esperaPerfil =
+        auth.valueOrNull != null && !auth.isLoading && !admin.isLoading && admin.valueOrNull == null;
+
+    if (esperaPerfil) {
+      if (!_iniciouDelaySemPerfil) {
+        _iniciouDelaySemPerfil = true;
+        Future<void>.delayed(const Duration(milliseconds: 900), () {
+          if (!mounted) return;
+          final a = ref.read(authStateProvider).valueOrNull;
+          final u = ref.read(currentUsuarioAdminProvider).valueOrNull;
+          if (a != null && u == null) {
+            setState(() => _podeMostrarErroSemPerfil = true);
+          }
+        });
+      }
+      if (!_podeMostrarErroSemPerfil) {
+        return const Scaffold(
+          body: Center(child: CircularProgressIndicator()),
+        );
+      }
+    } else {
+      _iniciouDelaySemPerfil = false;
+      _podeMostrarErroSemPerfil = false;
+    }
+
+    if (esperaPerfil) {
       return Scaffold(
         body: SafeArea(
           child: Center(
