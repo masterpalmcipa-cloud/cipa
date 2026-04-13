@@ -862,13 +862,12 @@ class _CipaLandingScreenState extends ConsumerState<CipaLandingScreen> {
                 icon: const Icon(Icons.mail_outline, size: 18),
                 label: const Text('Enviar e-mail'),
               ),
-              if (cfg.temDownloadAppAndroid)
-                OutlinedButton.icon(
-                  onPressed: () => _downloadAndroid(cfg),
-                  style: CipaLandingTheme.secondaryCta(),
-                  icon: const Icon(Icons.android_rounded, size: 18),
-                  label: const Text('Baixar app Android'),
-                ),
+              OutlinedButton.icon(
+                onPressed: () => _demo(cfg),
+                style: CipaLandingTheme.secondaryCta(),
+                icon: const Icon(Icons.chat_rounded, size: 18),
+                label: const Text('WhatsApp'),
+              ),
             ],
           ),
         ],

@@ -183,6 +183,8 @@ if ($Deploy) {
     if ($LASTEXITCODE -ne 0) {
         throw 'firebase deploy falhou. Dica: atualize firebase-tools (npm i -g firebase-tools@latest) ou tente -Clean.'
     }
+    Write-Host ''
+    Write-Host '>> Apos deploy: se a UI publica parecer antiga, teste em janela anonima ou Ctrl+Shift+R (PWA/service worker e cache do navegador).' -ForegroundColor DarkYellow
 }
 else {
     Write-Host ''
