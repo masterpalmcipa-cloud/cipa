@@ -124,6 +124,13 @@ if (-not $SkipTests) {
     }
 }
 
+# Windows: evita PathExistsException ao copiar assets (ex.: masterpalm_cipa_brand.png) para flutter_assets — errno 183.
+$flutterIntermediates = Join-Path $Root 'build/app/intermediates/flutter'
+if (Test-Path $flutterIntermediates) {
+    Write-Step 'Removendo build/app/intermediates/flutter (workaround asset bundle Windows)'
+    Remove-Item -Recurse -Force $flutterIntermediates
+}
+
 Write-Step 'flutter build apk --release'
 flutter build apk --release
 if ($LASTEXITCODE -ne 0) { throw 'flutter build apk falhou.' }

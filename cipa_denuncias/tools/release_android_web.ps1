@@ -24,6 +24,13 @@ if ($Clean) {
   flutter pub get
 }
 
+# Windows: evita PathExistsException (errno 183) ao empacotar flutter_assets em builds incrementais.
+$flutterIntermediates = Join-Path $Root 'build/app/intermediates/flutter'
+if (Test-Path $flutterIntermediates) {
+  Write-Host '>> Removendo build/app/intermediates/flutter (workaround Windows)' -ForegroundColor DarkYellow
+  Remove-Item -Recurse -Force $flutterIntermediates
+}
+
 Write-Host '>> flutter build apk --release' -ForegroundColor Cyan
 flutter build apk --release
 
