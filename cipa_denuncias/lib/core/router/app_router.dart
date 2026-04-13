@@ -30,6 +30,7 @@ import '../../screens/public/public_denuncia_success_screen.dart';
 import '../../screens/public/public_psico_chat_screen.dart';
 import '../../screens/public/public_psico_entrada_screen.dart';
 import '../../screens/public/privacidade_lgpd_screen.dart';
+import '../../screens/public/termos_de_uso_screen.dart';
 import '../../screens/public/public_psico_sucesso_screen.dart';
 import '../../screens/public/public_politica_detail_screen.dart';
 import '../../screens/public/public_politicas_list_screen.dart';
@@ -109,7 +110,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         return null;
       }
 
-      if (path == '/privacidade') {
+      if (path == '/privacidade' || path == '/termos') {
         return null;
       }
 
@@ -194,6 +195,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/privacidade',
         builder: (context, state) => const PrivacidadeLgpdScreen(),
+      ),
+      GoRoute(
+        path: '/termos',
+        builder: (context, state) => const TermosDeUsoScreen(),
       ),
       GoRoute(
         path: '/acompanhar',

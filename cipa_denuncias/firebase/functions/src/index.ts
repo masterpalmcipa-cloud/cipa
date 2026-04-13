@@ -613,7 +613,7 @@ export const criarUsuarioAdminPeloDono = onCall(
 
 /** Cadastro público: cria `empresas/{auto}` + `usuarios_admin` (sem convite nem secret de empresa). */
 export const registrarUsuarioAdminCipa = onCall(
-  { invoker: "public" },
+  { invoker: "public", region: "southamerica-east1" },
   async (request) => {
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Faça login ou conclua o cadastro de e-mail antes.");

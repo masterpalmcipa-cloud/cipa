@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-/// Tema premium discreto — tons slate/azul corporativo.
+/// Tema corporativo — **verde e branco** (referência visual SST / segurança do trabalho).
 abstract final class AppTheme {
-  static const Color _seed = Color(0xFF1E3A5F);
-  static const Color _surface = Color(0xFFF8FAFC);
+  static const Color _seed = Color(0xFF059669);
+  static const Color _surface = Color(0xFFF4FBF7);
 
   static ThemeData light() {
     final base = ThemeData(

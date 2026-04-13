@@ -1,8 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/compliance/compliance_aggregated_period.dart';
+import '../../core/utils/firestore_error_ui.dart';
 import '../../core/compliance/compliance_dashboard_metrics.dart';
 import '../../core/utils/date_utils.dart';
 import '../../models/denuncia.dart';
@@ -13,6 +15,7 @@ import '../../widgets/common/admin_drawer.dart';
 import '../../widgets/common/loading_view.dart';
 import '../../widgets/common/priority_badge.dart';
 import '../../widgets/common/status_chip.dart';
+import '../../widgets/common/email_verification_required_panel.dart';
 import '../../widgets/common/user_facing_async_error.dart';
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
@@ -64,15 +67,26 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       body: async.when(
         data: (list) => _buildBody(context, list, usuario, aggWin),
         loading: () => const LoadingView(message: 'Carregando dados…'),
-        error: (e, _) => UserFacingAsyncError(
-          error: e,
-          title: 'Painel indisponível',
-          message: 'Não foi possível carregar o painel. Verifique a conexão e tente novamente.',
-          onRetry: () {
-            ref.invalidate(denunciasDashboardSampleProvider);
-            ref.invalidate(complianceAggregatedWindowsProvider(_periodo));
-          },
-        ),
+        error: (e, _) {
+          final u = FirebaseAuth.instance.currentUser;
+          if (FirestoreErrorUi.isPermissionDenied(e) && u != null && !u.emailVerified) {
+            return EmailVerificationRequiredPanel(
+              onRefreshed: () {
+                ref.invalidate(denunciasDashboardSampleProvider);
+                ref.invalidate(complianceAggregatedWindowsProvider(_periodo));
+              },
+            );
+          }
+          return UserFacingAsyncError(
+            error: e,
+            title: 'Painel indisponível',
+            message: 'Não foi possível carregar o painel. Verifique a conexão e tente novamente.',
+            onRetry: () {
+              ref.invalidate(denunciasDashboardSampleProvider);
+              ref.invalidate(complianceAggregatedWindowsProvider(_periodo));
+            },
+          );
+        },
       ),
     );
   }

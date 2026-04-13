@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/utils/app_download_launcher.dart';
 import '../../core/utils/launch_external_uri.dart';
 import '../../models/marketing_site_config.dart';
 import 'cipa_landing_theme.dart';
@@ -28,10 +29,10 @@ class CipaLandingHeader extends StatelessWidget {
         duration: const Duration(milliseconds: 200),
         padding: EdgeInsets.symmetric(horizontal: isCompact ? 16 : 32, vertical: 14),
         decoration: BoxDecoration(
-          color: scrolled ? CipaLandingTheme.bg.withValues(alpha: 0.94) : Colors.transparent,
+          color: scrolled ? Colors.white.withValues(alpha: 0.92) : Colors.transparent,
           border: Border(bottom: BorderSide(color: scrolled ? CipaLandingTheme.border : Colors.transparent)),
           boxShadow: scrolled
-              ? [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 20, offset: const Offset(0, 4))]
+              ? [BoxShadow(color: CipaLandingTheme.blueDeep.withValues(alpha: 0.08), blurRadius: 16, offset: const Offset(0, 4))]
               : null,
         ),
         child: Row(
@@ -46,9 +47,7 @@ class CipaLandingHeader extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: CipaLandingTheme.border),
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-                      ),
+                      color: Colors.white,
                     ),
                     child: const Text(
                       'MasterPalm',
@@ -114,10 +113,12 @@ class CipaLandingHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              IconButton.filled(
-                style: FilledButton.styleFrom(
-                  backgroundColor: CipaLandingTheme.surface,
+              IconButton(
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white,
                   foregroundColor: CipaLandingTheme.textPrimary,
+                  side: BorderSide(color: CipaLandingTheme.border),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: () => _openDrawer(context, onNavTap, onDemo, onAccess),
                 icon: const Icon(Icons.menu_rounded),
@@ -136,7 +137,7 @@ class CipaLandingHeader extends StatelessWidget {
   ) {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: CipaLandingTheme.bgElevated,
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -166,7 +167,7 @@ class CipaLandingHeader extends StatelessWidget {
               _SheetTile('Contato', () => onNavTap('contato')),
               const Divider(color: CipaLandingTheme.border),
               ListTile(
-                title: const Text('Solicitar demonstração', style: TextStyle(color: CipaLandingTheme.blue)),
+                title: const Text('Solicitar demonstração', style: TextStyle(color: CipaLandingTheme.blueDeep)),
                 onTap: () {
                   Navigator.pop(ctx);
                   onDemo();
@@ -217,7 +218,7 @@ class _NavLink extends StatelessWidget {
       child: TextButton(
         onPressed: onTap,
         style: TextButton.styleFrom(
-          foregroundColor: CipaLandingTheme.textSecondary,
+          foregroundColor: CipaLandingTheme.blueDeep,
         ),
         child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
       ),
@@ -545,9 +546,9 @@ class CipaFooter extends StatelessWidget {
         horizontal: MediaQuery.sizeOf(context).width < 600 ? 20 : 32,
         vertical: 40,
       ),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: CipaLandingTheme.border)),
-        color: Color(0xFF05060A),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: CipaLandingTheme.blue.withValues(alpha: 0.35))),
+        color: CipaLandingTheme.blueDeep,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -557,7 +558,7 @@ class CipaFooter extends StatelessWidget {
               const Text(
                 'MasterPalm CIPA',
                 style: TextStyle(
-                  color: CipaLandingTheme.textPrimary,
+                  color: Colors.white,
                   fontWeight: FontWeight.w800,
                   fontSize: 18,
                 ),
@@ -566,12 +567,13 @@ class CipaFooter extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: CipaLandingTheme.blue.withValues(alpha: 0.15),
+                  color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
                 ),
                 child: const Text(
                   'Canal corporativo',
-                  style: TextStyle(color: CipaLandingTheme.blue, fontSize: 10, fontWeight: FontWeight.w600),
+                  style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -591,7 +593,7 @@ class CipaFooter extends StatelessWidget {
               ),
               _FootLink(
                 'Termos de uso',
-                onTap: () => launchExternalUri(Uri.parse(config.urlTermosUso)),
+                onTap: () => context.go('/termos'),
               ),
               _FootLink(
                 'Contato',
@@ -604,19 +606,21 @@ class CipaFooter extends StatelessWidget {
               if (config.temDownloadAppAndroid)
                 _FootLink(
                   'App Android',
-                  onTap: () => launchExternalUri(Uri.parse(config.urlDownloadAppAndroid)),
+                  onTap: () async {
+                    await launchAppDownload(Uri.tryParse(config.urlDownloadAppAndroid.trim()));
+                  },
                 ),
             ],
           ),
           const SizedBox(height: 24),
-          const Text(
+          Text(
             'Canal de denúncias internas com protocolo, gestão e rastreabilidade para empresas que levam CIPA e compliance a sério.',
-            style: TextStyle(color: CipaLandingTheme.textMuted, fontSize: 12.5, height: 1.5),
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5, height: 1.5),
           ),
           const SizedBox(height: 16),
           Text(
             '© $y MasterPalm. Todos os direitos reservados.',
-            style: TextStyle(color: CipaLandingTheme.textMuted.withValues(alpha: 0.85), fontSize: 12),
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.65), fontSize: 12),
           ),
         ],
       ),
@@ -638,11 +642,11 @@ class _FootLink extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
         child: Text(
           label,
-          style: const TextStyle(
-            color: CipaLandingTheme.textSecondary,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.95),
             fontSize: 13,
             decoration: TextDecoration.underline,
-            decorationColor: CipaLandingTheme.textMuted,
+            decorationColor: Colors.white.withValues(alpha: 0.5),
           ),
         ),
       ),

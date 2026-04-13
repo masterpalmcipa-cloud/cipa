@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/utils/app_download_launcher.dart';
 import '../../core/utils/launch_external_uri.dart';
 import '../../models/marketing_site_config.dart';
 import '../../models/plano_contrato_admin.dart';
@@ -72,7 +73,7 @@ class _CipaLandingScreenState extends ConsumerState<CipaLandingScreen> {
   Future<void> _downloadAndroid(MarketingSiteConfig cfg) async {
     final u = cfg.urlDownloadAppAndroid.trim();
     if (u.isEmpty) return;
-    await launchExternalUri(Uri.parse(u));
+    await launchAppDownload(Uri.tryParse(u));
   }
 
   void _access() => context.go('/admin/login');
@@ -90,7 +91,7 @@ class _CipaLandingScreenState extends ConsumerState<CipaLandingScreen> {
 
     return Theme(
       data: ThemeData(
-        brightness: Brightness.dark,
+        brightness: Brightness.light,
         scaffoldBackgroundColor: CipaLandingTheme.bg,
         dividerColor: CipaLandingTheme.border,
       ),
@@ -260,8 +261,8 @@ class _CipaLandingScreenState extends ConsumerState<CipaLandingScreen> {
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
                                 colors: [
-                                  Colors.black.withValues(alpha: 0.1),
-                                  CipaLandingTheme.bg.withValues(alpha: 0.92),
+                                  Colors.white.withValues(alpha: 0.05),
+                                  CipaLandingTheme.bg.withValues(alpha: 0.96),
                                 ],
                               ),
                             ),
@@ -277,7 +278,7 @@ class _CipaLandingScreenState extends ConsumerState<CipaLandingScreen> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: CipaLandingTheme.border),
-                    color: CipaLandingTheme.surface.withValues(alpha: 0.6),
+                    color: CipaLandingTheme.blue.withValues(alpha: 0.08),
                   ),
                   child: Text(
                     cfg.heroBadgeText,
@@ -513,18 +514,18 @@ class _CipaLandingScreenState extends ConsumerState<CipaLandingScreen> {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                CipaLandingTheme.violetDeep.withValues(alpha: 0.38),
+                CipaLandingTheme.violet.withValues(alpha: 0.12),
                 CipaLandingTheme.surface,
               ],
             ),
-            border: Border.all(color: CipaLandingTheme.violet.withValues(alpha: 0.42)),
+            border: Border.all(color: CipaLandingTheme.violet.withValues(alpha: 0.35)),
             boxShadow: [
               BoxShadow(
-                color: CipaLandingTheme.violet.withValues(alpha: 0.14),
-                blurRadius: 44,
-                spreadRadius: -4,
+                color: CipaLandingTheme.violet.withValues(alpha: 0.08),
+                blurRadius: 28,
+                spreadRadius: -2,
               ),
-              ...CipaLandingTheme.glowBlue(0.06),
+              ...CipaLandingTheme.glowBlue(0.05),
             ],
           ),
           child: Column(
@@ -937,7 +938,7 @@ class _Bullet extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.verified_outlined, color: CipaLandingTheme.cyanGlow, size: 20),
+          const Icon(Icons.verified_outlined, color: CipaLandingTheme.blue, size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

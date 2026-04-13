@@ -145,6 +145,60 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
     }
   }
 
+  /// Auth existe mas `usuarios_admin` não (callable falhou, rede, etc.).
+  Future<void> _tentarCompletarCadastroPerfil() async {
+    final u = ref.read(firebaseAuthProvider).currentUser;
+    if (u == null) return;
+    final nomeCtrl = TextEditingController(
+      text: (u.displayName != null && u.displayName!.trim().length >= 2) ? u.displayName!.trim() : '',
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Completar cadastro no painel'),
+        content: TextField(
+          controller: nomeCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Nome completo',
+            hintText: 'Mesmo nome usado ao criar a conta',
+          ),
+          textCapitalization: TextCapitalization.words,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Criar empresa e perfil')),
+        ],
+      ),
+    );
+    final nome = nomeCtrl.text.trim();
+    nomeCtrl.dispose();
+    if (ok != true || !mounted || nome.length < 2) return;
+
+    setState(() => _loading = true);
+    try {
+      await ref.read(adminRegistrationServiceProvider).registrarPerfil(nome: nome);
+      ref.invalidate(currentUsuarioAdminProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cadastro concluído. Carregando o painel…')),
+      );
+    } on AppException catch (e) {
+      if (!mounted) return;
+      final jaExiste = e.code == 'already-exists' || e.message.contains('já possui cadastro');
+      if (jaExiste) {
+        ref.invalidate(currentUsuarioAdminProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Perfil encontrado. Atualizando…')),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
   String? _validarSenhaCadastro(String? v) {
     if (v == null || v.isEmpty) return 'Informe a senha';
     if (v.length < 8) return 'Use pelo menos 8 caracteres';
@@ -201,17 +255,25 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Este usuário não possui cadastro ativo em usuarios_admin. Use Criar conta e escolha um plano para gerar sua empresa automaticamente.',
+                      'Este e-mail entrou no Firebase, mas o perfil do painel (empresa + usuarios_admin) não foi criado — '
+                      'às vezes por instabilidade de rede ou timeout. Toque abaixo para tentar de novo com seu nome.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             color: Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                     FilledButton(
-                      onPressed: () async {
-                        await ref.read(authRepositoryProvider).signOut();
-                      },
+                      onPressed: _loading ? null : _tentarCompletarCadastroPerfil,
+                      child: const Text('Completar cadastro agora'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed: _loading
+                          ? null
+                          : () async {
+                              await ref.read(authRepositoryProvider).signOut();
+                            },
                       child: const Text('Sair desta conta'),
                     ),
                   ],

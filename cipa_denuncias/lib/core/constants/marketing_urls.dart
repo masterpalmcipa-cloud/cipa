@@ -19,7 +19,7 @@ abstract final class MarketingUrls {
   /// Canonical da landing CIPA (SEO / compartilhamento).
   static const String canonicalLanding = 'https://cipa.masterpalm.com.br/';
 
-  /// Termos de uso — substituir pela URL definitiva quando existir página pública.
+  /// Termos de uso — rota pública `/termos` na mesma origem (canonical HTTPS).
   static const String termosDeUso = 'https://cipa.masterpalm.com.br/termos';
 
   /// E-mail de contato comercial (mailto).

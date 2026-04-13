@@ -1,26 +1,28 @@
 import 'package:flutter/material.dart';
 
-/// Paleta da landing (fundo escuro, azul destaque) — independente do tema global do app.
+/// Paleta landing — **verde e branco** (identidade visual comum em SST / CIPA).
+/// Nomes `blue`/`blueDeep` mantidos por compatibilidade com o código; valores são verdes.
 abstract final class CipaLandingTheme {
-  static const Color bg = Color(0xFF07080C);
-  static const Color bgElevated = Color(0xFF0E1017);
-  static const Color surface = Color(0xFF13161F);
-  static const Color border = Color(0xFF232836);
-  static const Color blue = Color(0xFF3B82F6);
-  static const Color blueDeep = Color(0xFF1D4ED8);
-  static const Color cyanGlow = Color(0xFF22D3EE);
-  /// Destaque para bloco de psicologia (contraste com o azul principal).
-  static const Color violet = Color(0xFF818CF8);
-  static const Color violetDeep = Color(0xFF4F46E5);
-  static const Color textPrimary = Color(0xFFF1F5F9);
-  static const Color textSecondary = Color(0xFF94A3B8);
-  static const Color textMuted = Color(0xFF64748B);
+  static const Color bg = Color(0xFFF4FBF7);
+  static const Color bgElevated = Color(0xFFFFFFFF);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color border = Color(0xFFC9E8D8);
+  /// Primário (ex-azul): verde SST
+  static const Color blue = Color(0xFF059669);
+  static const Color blueDeep = Color(0xFF047857);
+  static const Color cyanGlow = Color(0xFF34D399);
+  /// Destaque secção apoio (teal, contraste com o verde principal)
+  static const Color violet = Color(0xFF0D9488);
+  static const Color violetDeep = Color(0xFF0F766E);
+  static const Color textPrimary = Color(0xFF064E3B);
+  static const Color textSecondary = Color(0xFF4B5563);
+  static const Color textMuted = Color(0xFF6B7280);
 
   static List<BoxShadow> cardLift = [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.45),
-      blurRadius: 28,
-      offset: const Offset(0, 14),
+      color: const Color(0xFF065F46).withValues(alpha: 0.07),
+      blurRadius: 24,
+      offset: const Offset(0, 10),
     ),
   ];
 
@@ -38,14 +40,14 @@ abstract final class CipaLandingTheme {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Color(0xFF0A0C12),
-          Color(0xFF05060A),
+          Color(0xFFF0FDF4),
+          Color(0xFFE8F8EF),
         ],
       ),
     );
   }
 
-  /// Hero com borda suave e profundidade (landing).
+  /// Hero com borda suave (fundo claro).
   static BoxDecoration heroPanel() {
     return BoxDecoration(
       borderRadius: BorderRadius.circular(22),
@@ -53,17 +55,17 @@ abstract final class CipaLandingTheme {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Color(0xFF0A0C12),
-          Color(0xFF05060A),
+          Color(0xFFFFFFFF),
+          Color(0xFFF0FDF4),
         ],
       ),
-      border: Border.all(color: border.withValues(alpha: 0.88)),
+      border: Border.all(color: border.withValues(alpha: 0.95)),
       boxShadow: [
-        ...glowBlue(0.14),
+        ...glowBlue(0.1),
         BoxShadow(
-          color: Colors.black.withValues(alpha: 0.48),
-          blurRadius: 40,
-          offset: const Offset(0, 20),
+          color: const Color(0xFF065F46).withValues(alpha: 0.06),
+          blurRadius: 32,
+          offset: const Offset(0, 14),
         ),
       ],
     );
@@ -84,7 +86,7 @@ abstract final class CipaLandingTheme {
       );
 
   static TextStyle eyebrow(BuildContext context) => Theme.of(context).textTheme.labelSmall!.copyWith(
-        color: blue,
+        color: blueDeep,
         fontWeight: FontWeight.w800,
         letterSpacing: 1.6,
         fontSize: 11,
@@ -105,7 +107,7 @@ abstract final class CipaLandingTheme {
 
   static ButtonStyle secondaryCta() => OutlinedButton.styleFrom(
         foregroundColor: textPrimary,
-        side: const BorderSide(color: border, width: 1),
+        side: BorderSide(color: blue.withValues(alpha: 0.45), width: 1),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       );

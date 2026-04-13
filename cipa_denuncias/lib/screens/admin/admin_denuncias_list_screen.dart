@@ -1,8 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/utils/file_download.dart';
+import '../../core/utils/firestore_error_ui.dart';
 import '../../core/utils/sla_denuncia_helper.dart';
 import '../../models/denuncia.dart';
 import '../../models/enums.dart';
@@ -10,6 +12,7 @@ import '../../models/unidade_empresa.dart';
 import '../../providers/providers.dart';
 import '../../services/denuncia_export_service.dart';
 import '../../widgets/common/admin_drawer.dart';
+import '../../widgets/common/email_verification_required_panel.dart';
 import '../../widgets/common/error_display.dart';
 import '../../widgets/common/loading_view.dart';
 import '../../widgets/common/priority_badge.dart';
@@ -242,10 +245,18 @@ class _AdminDenunciasListScreenState extends ConsumerState<AdminDenunciasListScr
           );
         },
         loading: () => const LoadingView(message: 'Carregando denúncias…'),
-        error: (e, _) => ErrorDisplay(
-          message: 'Não foi possível carregar a lista.\n$e',
-          onRetry: () => ref.invalidate(_adminDenunciasStreamProvider),
-        ),
+        error: (e, _) {
+          final u = FirebaseAuth.instance.currentUser;
+          if (FirestoreErrorUi.isPermissionDenied(e) && u != null && !u.emailVerified) {
+            return EmailVerificationRequiredPanel(
+              onRefreshed: () => ref.invalidate(_adminDenunciasStreamProvider),
+            );
+          }
+          return ErrorDisplay(
+            message: 'Não foi possível carregar a lista.\n$e',
+            onRetry: () => ref.invalidate(_adminDenunciasStreamProvider),
+          );
+        },
       ),
     );
   }

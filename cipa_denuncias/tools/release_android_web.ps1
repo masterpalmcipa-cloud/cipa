@@ -1,13 +1,26 @@
 # 1) APK release  2) build web  3) copia APK para build/web/downloads (Flutter nao copia .apk de web/ por causa do gitignore)
 # URL fixa: https://<dominio>/downloads/MasterPalmCipa.apk (MarketingUrls.downloadAppAndroidPadrao)
+#
+# Se `firebase deploy` falhar com "content hash doesn't match content": rode com -Clean e tente de novo;
+# atualize firebase-tools: npm i -g firebase-tools@latest
 
 param(
-  [switch]$DeployHosting
+  [switch]$DeployHosting,
+  [switch]$Clean
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
+
+if ($Clean) {
+  Write-Host '>> flutter clean + remover build/' -ForegroundColor Yellow
+  flutter clean
+  if (Test-Path (Join-Path $Root 'build')) {
+    Remove-Item -Recurse -Force (Join-Path $Root 'build')
+  }
+  flutter pub get
+}
 
 Write-Host '>> flutter build apk --release' -ForegroundColor Cyan
 flutter build apk --release
