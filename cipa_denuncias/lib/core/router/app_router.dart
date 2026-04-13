@@ -33,6 +33,8 @@ import '../../screens/public/privacidade_lgpd_screen.dart';
 import '../../screens/public/public_psico_sucesso_screen.dart';
 import '../../screens/public/public_politica_detail_screen.dart';
 import '../../screens/public/public_politicas_list_screen.dart';
+import '../../screens/admin/admin_marketing_site_screen.dart';
+import '../../screens/marketing/cipa_landing_screen.dart';
 import '../../screens/splash_screen.dart';
 import '../../widgets/admin/saas_operacional_gate.dart';
 
@@ -144,7 +146,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         }
       }
 
-      if (path == '/admin/master' && user != null) {
+      if ((path == '/admin/master' || path == '/admin/marketing-site') && user != null) {
         if (adminAsync.isLoading) return null;
         final admin = adminAsync.valueOrNull;
         final dono = admin != null &&
@@ -187,7 +189,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => const SplashScreen(),
+        builder: (context, state) => kIsWeb ? const CipaLandingScreen() : const SplashScreen(),
       ),
       GoRoute(
         path: '/privacidade',
@@ -291,6 +293,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/admin/master',
         builder: (context, state) => const AdminMasterScreen(),
+      ),
+      GoRoute(
+        path: '/admin/marketing-site',
+        builder: (context, state) => const AdminMarketingSiteScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) => SaasOperacionalGate(child: child),

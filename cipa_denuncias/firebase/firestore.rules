@@ -794,8 +794,11 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // `marketing_site`: leitura pública para a landing; escrita só dono MasterPalm.
     match /config/{docId} {
-      allow read, create, update: if isDonoMasterPalm();
+      allow get: if docId == 'marketing_site' || isDonoMasterPalm();
+      allow list: if isDonoMasterPalm();
+      allow create, update: if isDonoMasterPalm();
       allow delete: if false;
     }
   }

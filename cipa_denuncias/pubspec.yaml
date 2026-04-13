@@ -38,6 +38,7 @@ dependencies:
   share_plus: ^10.1.2
   url_launcher: ^6.2.5
   web: ^1.1.0
+  excel: ^4.0.6
 
 dev_dependencies:
   flutter_test:

@@ -99,6 +99,15 @@ class AdminDrawer extends ConsumerWidget {
           if (mostrarPainelDono) ...[
             const Divider(),
             ListTile(
+              leading: Icon(Icons.language_outlined, color: Theme.of(context).colorScheme.primary),
+              title: const Text('Site público (landing)'),
+              subtitle: const Text('Textos, imagem de capa e contatos'),
+              onTap: () {
+                Navigator.pop(context);
+                context.go('/admin/marketing-site');
+              },
+            ),
+            ListTile(
               leading: Icon(Icons.admin_panel_settings, color: Theme.of(context).colorScheme.primary),
               title: const Text('Administração MasterPalm'),
               subtitle: const Text('Usuários e configuração global'),

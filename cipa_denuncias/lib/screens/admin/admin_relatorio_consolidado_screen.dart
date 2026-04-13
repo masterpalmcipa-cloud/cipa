@@ -297,6 +297,54 @@ class _AdminRelatorioConsolidadoScreenState extends ConsumerState<AdminRelatorio
             icon: const Icon(Icons.table_chart_outlined),
             label: const Text('Exportar CSV consolidado'),
           ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final nome = nomeEmpresa;
+              final bytes = DenunciaExportService.bytesRelatorioExecutivoConsolidadoXlsx(
+                list: list,
+                periodo: _periodo,
+                geradoEm: DateTime.now(),
+                nomeEmpresa: nome,
+                empresaId: usuario?.empresaId,
+                aggregatedWindows: ref.read(complianceAggregatedWindowsProvider(_periodo)).valueOrNull,
+              );
+              final fn = 'relatorio_executivo_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.xlsx';
+              await downloadBinaryFile(
+                fn,
+                bytes,
+                mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+              );
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Excel salvo: $fn')),
+              );
+            },
+            icon: const Icon(Icons.table_view_outlined),
+            label: const Text('Exportar Excel (executivo)'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final nome = nomeEmpresa;
+              final bytes = await DenunciaExportService.bytesRelatorioExecutivoConsolidadoPdf(
+                list: list,
+                periodo: _periodo,
+                geradoEm: DateTime.now(),
+                nomeEmpresa: nome,
+                empresaId: usuario?.empresaId,
+                aggregatedWindows: ref.read(complianceAggregatedWindowsProvider(_periodo)).valueOrNull,
+              );
+              final fn = 'relatorio_executivo_${DateFormat('yyyyMMdd_HHmm').format(DateTime.now())}.pdf';
+              await downloadBinaryFile(fn, bytes, mimeType: 'application/pdf');
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('PDF salvo: $fn')),
+              );
+            },
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            label: const Text('Exportar PDF (executivo)'),
+          ),
         ],
       ),
     );

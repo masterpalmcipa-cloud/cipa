@@ -7,6 +7,8 @@
     "install:firebase-scripts": "npm install --prefix firebase/scripts",
     "seed": "npm --prefix firebase/scripts run seed",
     "migrate:empresa-id:dry-run": "npm --prefix firebase/scripts run migrate:empresa-id:dry-run",
-    "migrate:empresa-id:apply": "npm --prefix firebase/scripts run migrate:empresa-id:apply"
+    "migrate:empresa-id:apply": "npm --prefix firebase/scripts run migrate:empresa-id:apply",
+    "release:android-web": "powershell -ExecutionPolicy Bypass -File tools/release_android_web.ps1",
+    "release:android-web:deploy": "powershell -ExecutionPolicy Bypass -File tools/release_android_web.ps1 -DeployHosting"
   }
 }

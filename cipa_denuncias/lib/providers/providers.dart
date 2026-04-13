@@ -11,6 +11,7 @@ import '../core/compliance/compliance_sp_day.dart';
 import '../core/constants/masterpalm_dono.dart';
 import '../models/compliance_metricas_diaria.dart';
 import '../models/app_config_global.dart';
+import '../models/marketing_site_config.dart';
 import '../models/denuncia.dart';
 import '../models/empresa.dart';
 import '../models/politica_compliance.dart';
@@ -281,6 +282,22 @@ final appConfigGlobalStreamProvider = StreamProvider<AppConfigGlobal>((ref) {
   return ref.watch(usuarioAdminMasterRepositoryProvider).streamConfigApp().map((s) {
     if (!s.exists) return const AppConfigGlobal();
     return AppConfigGlobal.fromFirestore(s);
+  });
+});
+
+/// Textos e links da landing pública (`config/marketing_site`) — leitura sem login; valores efetivos (com padrões).
+final marketingSiteConfigStreamProvider = StreamProvider<MarketingSiteConfig>((ref) {
+  return ref.watch(usuarioAdminMasterRepositoryProvider).streamMarketingSite().map((s) {
+    if (!s.exists) return const MarketingSiteConfig().effective;
+    return MarketingSiteConfig.fromFirestore(s).effective;
+  });
+});
+
+/// Documento bruto (campos vazios = padrão no site) — para tela de edição do dono.
+final marketingSiteConfigRawStreamProvider = StreamProvider<MarketingSiteConfig>((ref) {
+  return ref.watch(usuarioAdminMasterRepositoryProvider).streamMarketingSite().map((s) {
+    if (!s.exists) return const MarketingSiteConfig();
+    return MarketingSiteConfig.fromFirestore(s);
   });
 });
 

@@ -21,6 +21,19 @@
     ],
     "headers": [
       {
+        "source": "/downloads/**",
+        "headers": [
+          {
+            "key": "Content-Type",
+            "value": "application/vnd.android.package-archive"
+          },
+          {
+            "key": "Cache-Control",
+            "value": "public, max-age=120"
+          }
+        ]
+      },
+      {
         "source": "/index.html",
         "headers": [
           {

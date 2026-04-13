@@ -1,0 +1,113 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import '../core/constants/marketing_urls.dart';
+import '../core/utils/date_utils.dart';
+
+/// Conteúdo público da landing (`config/marketing_site`) — editável só pelo dono.
+class MarketingSiteConfig {
+  const MarketingSiteConfig({
+    this.heroBadgeText = '',
+    this.heroTitle = '',
+    this.heroSubtitle = '',
+    this.heroTagline = '',
+    this.heroImageUrl = '',
+    this.whatsappDemonstracaoUrl = '',
+    this.emailContato = '',
+    this.emailAssunto = '',
+    this.urlTermosUso = '',
+    this.urlSiteMasterpalm = '',
+    this.urlDownloadAppAndroid = '',
+    this.updatedAt,
+  });
+
+  final String heroBadgeText;
+  final String heroTitle;
+  final String heroSubtitle;
+  final String heroTagline;
+  /// URL HTTPS da imagem de capa do hero (opcional).
+  final String heroImageUrl;
+  final String whatsappDemonstracaoUrl;
+  final String emailContato;
+  final String emailAssunto;
+  final String urlTermosUso;
+  final String urlSiteMasterpalm;
+  /// Play Store ou APK (HTTPS). Vazio = não exibir botão de download na landing.
+  final String urlDownloadAppAndroid;
+  final DateTime? updatedAt;
+
+  bool get temDownloadAppAndroid => urlDownloadAppAndroid.trim().isNotEmpty;
+
+  /// Mescla Firestore com valores padrão do app (quando campo vazio).
+  MarketingSiteConfig get effective {
+    String orDef(String v, String d) => v.trim().isEmpty ? d : v.trim();
+
+    return MarketingSiteConfig(
+      heroBadgeText: orDef(
+        heroBadgeText,
+        'Canal corporativo · denúncias internas · CIPA & compliance',
+      ),
+      heroTitle: orDef(
+        heroTitle,
+        'Canal de denúncias e gestão CIPA com mais segurança, organização e rastreabilidade.',
+      ),
+      heroSubtitle: orDef(
+        heroSubtitle,
+        'O MasterPalm CIPA ajuda empresas a registrar, acompanhar e organizar denúncias internas com protocolo, '
+        'sigilo e controle completo das tratativas.',
+      ),
+      heroTagline: orDef(
+        heroTagline,
+        'Ideal para empresas que precisam de um processo mais seguro, moderno e profissional.',
+      ),
+      heroImageUrl: heroImageUrl.trim(),
+      whatsappDemonstracaoUrl: orDef(whatsappDemonstracaoUrl, MarketingUrls.solicitarDemonstracao),
+      emailContato: orDef(emailContato, MarketingUrls.emailContatoPadrao),
+      emailAssunto: orDef(emailAssunto, 'MasterPalm CIPA'),
+      urlTermosUso: orDef(urlTermosUso, MarketingUrls.termosDeUso),
+      urlSiteMasterpalm: orDef(urlSiteMasterpalm, MarketingUrls.siteMasterpalm),
+      urlDownloadAppAndroid: orDef(urlDownloadAppAndroid, MarketingUrls.downloadAppAndroidPadrao),
+      updatedAt: updatedAt,
+    );
+  }
+
+  /// `mailto:` para CTAs e rodapé (usa [emailContato] e [emailAssunto] já preenchidos ou padrão).
+  String get mailtoContatoUri {
+    final e = emailContato.trim().isEmpty ? MarketingUrls.emailContatoPadrao : emailContato.trim();
+    final s = emailAssunto.trim().isEmpty ? 'MasterPalm CIPA' : emailAssunto.trim();
+    return 'mailto:$e?subject=${Uri.encodeComponent(s)}';
+  }
+
+  factory MarketingSiteConfig.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data() ?? {};
+    return MarketingSiteConfig(
+      heroBadgeText: d['heroBadgeText'] as String? ?? '',
+      heroTitle: d['heroTitle'] as String? ?? '',
+      heroSubtitle: d['heroSubtitle'] as String? ?? '',
+      heroTagline: d['heroTagline'] as String? ?? '',
+      heroImageUrl: d['heroImageUrl'] as String? ?? '',
+      whatsappDemonstracaoUrl: d['whatsappDemonstracaoUrl'] as String? ?? '',
+      emailContato: d['emailContato'] as String? ?? '',
+      emailAssunto: d['emailAssunto'] as String? ?? '',
+      urlTermosUso: d['urlTermosUso'] as String? ?? '',
+      urlSiteMasterpalm: d['urlSiteMasterpalm'] as String? ?? '',
+      urlDownloadAppAndroid: d['urlDownloadAppAndroid'] as String? ?? '',
+      updatedAt: timestampToDateTime(d['updatedAt']),
+    );
+  }
+
+  Map<String, dynamic> toFirestore() {
+    return {
+      'heroBadgeText': heroBadgeText,
+      'heroTitle': heroTitle,
+      'heroSubtitle': heroSubtitle,
+      'heroTagline': heroTagline,
+      'heroImageUrl': heroImageUrl,
+      'whatsappDemonstracaoUrl': whatsappDemonstracaoUrl,
+      'emailContato': emailContato,
+      'emailAssunto': emailAssunto,
+      'urlTermosUso': urlTermosUso,
+      'urlSiteMasterpalm': urlSiteMasterpalm,
+      'urlDownloadAppAndroid': urlDownloadAppAndroid,
+    };
+  }
+}

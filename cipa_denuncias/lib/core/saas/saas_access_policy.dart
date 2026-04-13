@@ -17,6 +17,7 @@ class SaasAccessPolicy {
     if (p == '/admin/assinatura') return true;
     if (p.startsWith('/admin/assinatura/')) return true;
     if (p == '/admin/master') return true;
+    if (p == '/admin/marketing-site') return true;
     return false;
   }
 

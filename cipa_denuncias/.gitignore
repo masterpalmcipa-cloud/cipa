@@ -40,6 +40,9 @@ migrate_working_dir/
 .pub-cache/
 .pub/
 /build/
+
+# APK gerado para hosting (copiado por tools/release_android_web.ps1)
+web/downloads/*.apk
 /coverage/
 
 # Symbolication related
