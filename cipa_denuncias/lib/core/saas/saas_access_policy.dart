@@ -28,6 +28,9 @@ class SaasAccessPolicy {
   }) {
     if (usuario == null || !usuario.ativo) return false;
     final billing = empresa?.saasBilling;
+    final stBloq =
+        (usuario.assinaturaStatus ?? billing?.assinaturaStatus ?? '').trim().toLowerCase();
+    if (stBloq == 'bloqueada_dono') return false;
     if (billing?.onboardingPlanoPendente == true) return true;
     final pc = (usuario.planoContrato ?? billing?.planoContrato ?? '').trim().toLowerCase();
     final st = (usuario.assinaturaStatus ?? billing?.assinaturaStatus ?? '').trim().toLowerCase();
@@ -51,6 +54,11 @@ class SaasAccessPolicy {
     final plano = (billing?.planoContrato ?? usuario.planoContrato ?? 'free').trim().toLowerCase();
     final status =
         (billing?.assinaturaStatus ?? usuario.assinaturaStatus ?? 'pendente').trim().toLowerCase();
+
+    /// Bloqueio manual pelo dono MasterPalm — volta a operar só com nova assinatura ou nova liberação manual.
+    if (status == 'bloqueada_dono') {
+      return false;
+    }
 
     if (plano == 'pendente_escolha' || status == 'pendente_escolha') {
       return false;
@@ -103,6 +111,9 @@ class SaasAccessPolicy {
     if (usuario == null || !usuario.ativo) return 0;
     if (usuario.isDonoApp) return 999;
     final billing = empresa?.saasBilling;
+    final stBloq =
+        (billing?.assinaturaStatus ?? usuario.assinaturaStatus ?? '').trim().toLowerCase();
+    if (stBloq == 'bloqueada_dono') return 0;
     final plano = (billing?.planoContrato ?? usuario.planoContrato ?? 'free').trim().toLowerCase();
     if (plano == 'free' || plano.isEmpty || plano == 'pendente_escolha') return 0;
     if (!_planoEhPago(plano)) return 0;

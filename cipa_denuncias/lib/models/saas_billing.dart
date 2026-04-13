@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../core/utils/date_utils.dart';
 
 /// Cobrança SaaS MasterPalm no documento `empresas/{id}` — campo `saasBilling`.
@@ -61,5 +63,25 @@ class SaasBilling {
       garantiaReembolsoAte: timestampToDateTime(m['garantiaReembolsoAte']),
       garantiaReembolsoEfetuado: m['garantiaReembolsoEfetuado'] as bool? ?? false,
     );
+  }
+
+  /// Mapa completo para gravar o objeto `saasBilling` no Firestore (substitui o mapa anterior).
+  Map<String, dynamic> toFirestoreMap() {
+    final m = <String, dynamic>{
+      'filiaisSlotsPagos': filiaisSlotsPagos,
+      'onboardingPlanoPendente': onboardingPlanoPendente,
+      'renovacaoCancelada': renovacaoCancelada,
+      'primeiroPagamentoProBonusAplicado': primeiroPagamentoProBonusAplicado,
+      'garantiaReembolsoEfetuado': garantiaReembolsoEfetuado,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+    if (planoContrato != null) m['planoContrato'] = planoContrato;
+    if (assinaturaStatus != null) m['assinaturaStatus'] = assinaturaStatus;
+    if (trialInicio != null) m['trialInicio'] = Timestamp.fromDate(trialInicio!);
+    if (trialFim != null) m['trialFim'] = Timestamp.fromDate(trialFim!);
+    if (assinaturaExpiraEm != null) m['assinaturaExpiraEm'] = Timestamp.fromDate(assinaturaExpiraEm!);
+    if (ownerUserId != null) m['ownerUserId'] = ownerUserId;
+    if (garantiaReembolsoAte != null) m['garantiaReembolsoAte'] = Timestamp.fromDate(garantiaReembolsoAte!);
+    return m;
   }
 }

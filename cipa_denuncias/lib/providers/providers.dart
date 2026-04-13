@@ -264,11 +264,11 @@ final usuarioAdminMasterRepositoryProvider = Provider<UsuarioAdminMasterReposito
   (ref) => UsuarioAdminMasterRepository(ref.watch(firestoreProvider)),
 );
 
-/// Somente para o dono MasterPalm (`isDonoApp` ou e-mail de autenticação).
+/// Somente o dono do produto (e-mail MasterPalm em Authentication).
 final streamTodosUsuariosAdminMasterProvider = StreamProvider<List<UsuarioAdmin>>((ref) {
   final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
   final ae = ref.watch(firebaseAuthProvider).currentUser?.email;
-  final dono = u != null && (u.isDonoApp || MasterpalmDono.matchesEmail(ae));
+  final dono = u != null && u.ativo && MasterpalmDono.matchesEmail(ae);
   if (!dono) return Stream.value(const <UsuarioAdmin>[]);
   return ref.watch(usuarioAdminMasterRepositoryProvider).streamTodosUsuariosAdmin();
 });
@@ -277,7 +277,7 @@ final streamTodosUsuariosAdminMasterProvider = StreamProvider<List<UsuarioAdmin>
 final appConfigGlobalStreamProvider = StreamProvider<AppConfigGlobal>((ref) {
   final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
   final ae = ref.watch(firebaseAuthProvider).currentUser?.email;
-  final dono = u != null && (u.isDonoApp || MasterpalmDono.matchesEmail(ae));
+  final dono = u != null && u.ativo && MasterpalmDono.matchesEmail(ae);
   if (!dono) return Stream.value(const AppConfigGlobal());
   return ref.watch(usuarioAdminMasterRepositoryProvider).streamConfigApp().map((s) {
     if (!s.exists) return const AppConfigGlobal();

@@ -122,8 +122,7 @@ class _AdminMarketingSiteScreenState extends ConsumerState<AdminMarketingSiteScr
   Widget build(BuildContext context) {
     final usuario = ref.watch(currentUsuarioAdminProvider).valueOrNull;
     final authEmail = ref.watch(firebaseAuthProvider).currentUser?.email;
-    final pode = usuario != null &&
-        (usuario.isDonoApp || MasterpalmDono.matchesEmail(authEmail));
+    final pode = usuario != null && usuario.ativo && MasterpalmDono.matchesEmail(authEmail);
 
     if (!pode) {
       return Scaffold(

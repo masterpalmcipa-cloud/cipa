@@ -116,7 +116,14 @@ service cloud.firestore {
           || sb.get('planoContrato', '') == 'pendente_escolha'
           || sb.get('assinaturaStatus', '') == 'vencida'
           || sb.get('assinaturaStatus', '') == 'pendente'
+          || sb.get('assinaturaStatus', '') == 'bloqueada_dono'
         );
+    }
+
+    /// Dono MasterPalm: ajuste de cobrança SaaS em qualquer tenant (sem ser membro da empresa).
+    function donoMasterPalmEmpresaUpdateSomenteSaas() {
+      return isDonoMasterPalm()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['saasBilling', 'updatedAt']);
     }
 
     function empresaSaasBillingBloqueiaConfiguracaoTenant(empresaId) {
@@ -398,7 +405,15 @@ service cloud.firestore {
         || isActiveAdmin()
         || ownsEmpresaUnverified(empresaId);
       allow create: if isActiveAdmin();
-      allow update, delete: if ownsEmpresa(empresaId)
+      allow update: if (isDonoMasterPalm()
+          && donoMasterPalmEmpresaUpdateSomenteSaas()
+          && empresaSaasBillingImutavelParaCliente()
+          && usuarioAdminPodeConfigurarTenant(empresaId))
+        || (ownsEmpresa(empresaId)
+          && adminPodeEditarCadastroEmpresa()
+          && empresaSaasBillingImutavelParaCliente()
+          && usuarioAdminPodeConfigurarTenant(empresaId));
+      allow delete: if ownsEmpresa(empresaId)
         && adminPodeEditarCadastroEmpresa()
         && empresaSaasBillingImutavelParaCliente()
         && usuarioAdminPodeConfigurarTenant(empresaId);

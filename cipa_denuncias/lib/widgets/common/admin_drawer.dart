@@ -16,8 +16,8 @@ class AdminDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authEmail = ref.watch(firebaseAuthProvider).currentUser?.email;
-    final mostrarPainelDono = usuario != null &&
-        (usuario!.isDonoApp || MasterpalmDono.matchesEmail(authEmail));
+    final mostrarPainelDono =
+        usuario != null && usuario!.ativo && MasterpalmDono.matchesEmail(authEmail);
     final email = usuario?.email ?? '';
 
     return Drawer(

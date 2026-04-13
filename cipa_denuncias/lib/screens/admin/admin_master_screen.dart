@@ -13,7 +13,26 @@ import '../../widgets/common/loading_view.dart';
 import '../../widgets/common/user_facing_async_error.dart';
 
 const _rolesOrdenados = ['leitor', 'operador', 'admin', 'dono'];
-const _assinaturasOrdenadas = ['gratuito', 'em_trial', 'ativa', 'vencida', 'pendente'];
+const _assinaturasOrdenadas = [
+  'gratuito',
+  'em_trial',
+  'ativa',
+  'vencida',
+  'pendente',
+  'pendente_escolha',
+  'bloqueada_dono',
+];
+
+String _rotuloAssinaturaMaster(String s) {
+  switch (s) {
+    case 'bloqueada_dono':
+      return 'Bloqueio manual (dono)';
+    case 'pendente_escolha':
+      return 'Pendente de escolha de plano';
+    default:
+      return s;
+  }
+}
 
 /// Painel exclusivo do dono MasterPalm: usuários administrativos e configuração global.
 class AdminMasterScreen extends ConsumerWidget {
@@ -23,8 +42,8 @@ class AdminMasterScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final usuario = ref.watch(currentUsuarioAdminProvider).valueOrNull;
     final authEmail = ref.watch(firebaseAuthProvider).currentUser?.email;
-    final pode = usuario != null &&
-        (usuario.isDonoApp || MasterpalmDono.matchesEmail(authEmail));
+    final pode =
+        usuario != null && usuario.ativo && MasterpalmDono.matchesEmail(authEmail);
 
     if (!pode) {
       return Scaffold(
@@ -326,51 +345,75 @@ class _UsuariosMasterTab extends ConsumerWidget {
         if (list.isEmpty) {
           return const Center(child: Text('Nenhum usuário encontrado.'));
         }
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: SingleChildScrollView(
-                  child: DataTable(
-                    columnSpacing: 16,
-                    columns: [
-                      const DataColumn(label: Text('E-mail')),
-                      const DataColumn(label: Text('Nome')),
-                      const DataColumn(label: Text('Empresa ID')),
-                      const DataColumn(label: Text('Plano')),
-                      const DataColumn(label: Text('Assinatura')),
-                      const DataColumn(label: Text('Ativo')),
-                      const DataColumn(label: Text('Papel')),
-                      const DataColumn(label: Text('')),
-                    ],
-                    rows: [
-                      for (final u in list)
-                        DataRow(
-                          cells: [
-                            DataCell(Text(u.email)),
-                            DataCell(Text(u.nome.isEmpty ? '—' : u.nome)),
-                            DataCell(Text(u.empresaId.isEmpty ? '—' : u.empresaId)),
-                            DataCell(Text(PlanoContratoAdmin.fromFirestore(u.planoContrato)?.labelPt ?? '—')),
-                            DataCell(Text(u.assinaturaStatus ?? '—')),
-                            DataCell(Text(u.ativo ? 'Sim' : 'Não')),
-                            DataCell(Text(u.role)),
-                            DataCell(
-                              IconButton(
-                                icon: const Icon(Icons.edit_outlined),
-                                tooltip: 'Editar',
-                                onPressed: () => _abrirEdicaoUsuario(context, ref, u),
+        final hintStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'Plano e filiais podem ser definidos manualmente (espelhados na empresa). '
+                '"Bloqueio manual" encerra o acesso até nova assinatura ou nova liberação aqui.',
+                style: hintStyle,
+              ),
+            ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                      child: SingleChildScrollView(
+                        child: DataTable(
+                          columnSpacing: 16,
+                          columns: const [
+                            DataColumn(label: Text('E-mail')),
+                            DataColumn(label: Text('Nome')),
+                            DataColumn(label: Text('Empresa ID')),
+                            DataColumn(label: Text('Plano')),
+                            DataColumn(label: Text('Assinatura')),
+                            DataColumn(label: Text('Filiais (slots)')),
+                            DataColumn(label: Text('Ativo')),
+                            DataColumn(label: Text('Papel')),
+                            DataColumn(label: Text('')),
+                          ],
+                          rows: [
+                            for (final u in list)
+                              DataRow(
+                                cells: [
+                                  DataCell(Text(u.email)),
+                                  DataCell(Text(u.nome.isEmpty ? '—' : u.nome)),
+                                  DataCell(Text(u.empresaId.isEmpty ? '—' : u.empresaId)),
+                                  DataCell(Text(PlanoContratoAdmin.fromFirestore(u.planoContrato)?.labelPt ?? '—')),
+                                  DataCell(Text(
+                                    u.assinaturaStatus == null || u.assinaturaStatus!.isEmpty
+                                        ? '—'
+                                        : _rotuloAssinaturaMaster(u.assinaturaStatus!),
+                                  )),
+                                  DataCell(Text('${u.filiaisSlotsPagos ?? 0}')),
+                                  DataCell(Text(u.ativo ? 'Sim' : 'Não')),
+                                  DataCell(Text(u.role)),
+                                  DataCell(
+                                    IconButton(
+                                      icon: const Icon(Icons.edit_outlined),
+                                      tooltip: 'Editar',
+                                      onPressed: () => _abrirEdicaoUsuario(context, ref, u),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
                           ],
                         ),
-                    ],
-                  ),
-                ),
+                      ),
+                    ),
+                  );
+                },
               ),
-            );
-          },
+            ),
+          ],
         );
       },
     );
@@ -380,6 +423,8 @@ class _UsuariosMasterTab extends ConsumerWidget {
 Future<void> _abrirEdicaoUsuario(BuildContext context, WidgetRef ref, UsuarioAdmin u) async {
   final nomeCtrl = TextEditingController(text: u.nome);
   final empresaCtrl = TextEditingController(text: u.empresaId);
+  final filiaisCtrl = TextEditingController(text: '${u.filiaisSlotsPagos ?? 0}');
+  var filiaisTextSalvo = '${u.filiaisSlotsPagos ?? 0}';
   var plano = PlanoContratoAdmin.fromFirestore(u.planoContrato) ?? PlanoContratoAdmin.free;
   var assinatura = u.assinaturaStatus ?? 'gratuito';
   if (!_assinaturasOrdenadas.contains(assinatura)) assinatura = 'gratuito';
@@ -391,101 +436,127 @@ Future<void> _abrirEdicaoUsuario(BuildContext context, WidgetRef ref, UsuarioAdm
   bool? ok;
   try {
     ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) {
-      return StatefulBuilder(
-        builder: (context, setLocal) {
-          return AlertDialog(
-            title: Text('Editar: ${u.email}'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('E-mail (somente leitura)', style: Theme.of(context).textTheme.labelSmall),
-                  Text(u.email),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: nomeCtrl,
-                    decoration: const InputDecoration(labelText: 'Nome'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: empresaCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'ID da empresa (Firestore)',
-                      helperText: 'Documento em empresas/',
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setLocal) {
+            return AlertDialog(
+              title: Text('Editar: ${u.email}'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Plano e cobrança são espelhados em usuarios_admin e em empresas/{id}.saasBilling '
+                      '(o painel do cliente usa o dado da empresa).',
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<PlanoContratoAdmin>(
-                    value: plano, // ignore: deprecated_member_use
-                    decoration: const InputDecoration(labelText: 'Plano de contrato'),
-                    items: [
-                      for (final p in PlanoContratoAdmin.values)
-                        DropdownMenuItem(value: p, child: Text(p.labelPt)),
-                    ],
-                    onChanged: (v) => setLocal(() => plano = v ?? PlanoContratoAdmin.free),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: assinatura, // ignore: deprecated_member_use
-                    decoration: const InputDecoration(labelText: 'Status da assinatura'),
-                    items: [
-                      for (final s in _assinaturasOrdenadas)
-                        DropdownMenuItem(value: s, child: Text(s)),
-                    ],
-                    onChanged: (v) => setLocal(() => assinatura = v ?? 'gratuito'),
-                  ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    value: role, // ignore: deprecated_member_use
-                    decoration: const InputDecoration(labelText: 'Papel'),
-                    items: [
-                      for (final r in _rolesOrdenados)
-                        DropdownMenuItem(value: r, child: Text(r)),
-                    ],
-                    onChanged: (v) => setLocal(() => role = v ?? 'admin'),
-                  ),
-                  const SizedBox(height: 8),
-                  SwitchListTile(
-                    title: const Text('Conta ativa'),
-                    value: ativo,
-                    onChanged: (v) => setLocal(() => ativo = v),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    Text('E-mail (somente leitura)', style: Theme.of(context).textTheme.labelSmall),
+                    Text(u.email),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: nomeCtrl,
+                      decoration: const InputDecoration(labelText: 'Nome'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: empresaCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'ID da empresa (Firestore)',
+                        helperText: 'Documento em empresas/ — obrigatório para sincronizar plano/filiais.',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: filiaisCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Slots extras de filial pagos',
+                        helperText: 'Cota = 1 matriz + esta quantidade (planos Pro).',
+                      ),
+                      keyboardType: TextInputType.number,
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<PlanoContratoAdmin>(
+                      value: plano, // ignore: deprecated_member_use
+                      decoration: const InputDecoration(labelText: 'Plano de contrato'),
+                      items: [
+                        for (final p in PlanoContratoAdmin.values)
+                          DropdownMenuItem(value: p, child: Text(p.labelPt)),
+                      ],
+                      onChanged: (v) => setLocal(() => plano = v ?? PlanoContratoAdmin.free),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: assinatura, // ignore: deprecated_member_use
+                      decoration: const InputDecoration(labelText: 'Status da assinatura'),
+                      items: [
+                        for (final s in _assinaturasOrdenadas)
+                          DropdownMenuItem(value: s, child: Text(_rotuloAssinaturaMaster(s))),
+                      ],
+                      onChanged: (v) => setLocal(() => assinatura = v ?? 'gratuito'),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: role, // ignore: deprecated_member_use
+                      decoration: const InputDecoration(labelText: 'Papel'),
+                      items: [
+                        for (final r in _rolesOrdenados)
+                          DropdownMenuItem(value: r, child: Text(r)),
+                      ],
+                      onChanged: (v) => setLocal(() => role = v ?? 'admin'),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      title: const Text('Conta ativa'),
+                      value: ativo,
+                      onChanged: (v) => setLocal(() => ativo = v),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
-            ],
-          );
-        },
-      );
-    },
-  );
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+                FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Salvar')),
+              ],
+            );
+          },
+        );
+      },
+    );
   } finally {
     nomeSalvo = nomeCtrl.text;
     empresaSalvo = empresaCtrl.text;
+    filiaisTextSalvo = filiaisCtrl.text;
     nomeCtrl.dispose();
     empresaCtrl.dispose();
+    filiaisCtrl.dispose();
   }
 
   if (ok != true || !context.mounted) return;
 
+  final slotsRaw = int.tryParse(filiaisTextSalvo.trim()) ?? 0;
+  final slotsN = slotsRaw < 0 ? 0 : slotsRaw;
+
   try {
-    await ref.read(usuarioAdminMasterRepositoryProvider).atualizarUsuarioAdmin(u.id, {
-      'nome': nomeSalvo.trim(),
-      'empresaId': empresaSalvo.trim(),
-      'planoContrato': plano.firestoreValue,
-      'assinaturaStatus': assinatura,
-      'role': role,
-      'ativo': ativo,
-    });
+    await ref.read(usuarioAdminMasterRepositoryProvider).aplicarPlanoManualDono(
+          usuarioUid: u.id,
+          empresaId: empresaSalvo.trim(),
+          planoContrato: plano.firestoreValue,
+          assinaturaStatus: assinatura,
+          filiaisSlotsPagos: slotsN,
+          patchUsuarioAdmin: {
+            'nome': nomeSalvo.trim(),
+            'empresaId': empresaSalvo.trim(),
+            'role': role,
+            'ativo': ativo,
+          },
+        );
+    ref.invalidate(streamTodosUsuariosAdminMasterProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Usuário atualizado.')),
+        const SnackBar(content: Text('Usuário e cobrança da empresa atualizados.')),
       );
     }
   } catch (e) {

@@ -150,8 +150,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       if ((path == '/admin/master' || path == '/admin/marketing-site') && user != null) {
         if (adminAsync.isLoading) return null;
         final admin = adminAsync.valueOrNull;
-        final dono = admin != null &&
-            (admin.isDonoApp || MasterpalmDono.matchesEmail(user.email));
+        final dono = admin != null && MasterpalmDono.matchesEmail(user.email);
         if (!dono) return '/admin/dashboard';
       }
 
