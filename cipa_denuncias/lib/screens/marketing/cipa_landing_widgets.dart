@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/utils/app_download_launcher.dart';
 import '../../core/utils/launch_external_uri.dart';
 import '../../models/marketing_site_config.dart';
 import '../../widgets/common/app_brand_logo.dart';
@@ -588,13 +587,6 @@ class CipaFooter extends StatelessWidget {
                 'MasterPalm',
                 onTap: () => launchExternalUri(Uri.parse(config.urlSiteMasterpalm)),
               ),
-              if (config.temDownloadAppAndroid)
-                _FootLink(
-                  'App Android',
-                  onTap: () async {
-                    await launchAppDownload(Uri.tryParse(config.urlDownloadAppAndroid.trim()));
-                  },
-                ),
             ],
           ),
           const SizedBox(height: 24),

@@ -18,6 +18,26 @@ class AdminMarketingSiteScreen extends ConsumerStatefulWidget {
   ConsumerState<AdminMarketingSiteScreen> createState() => _AdminMarketingSiteScreenState();
 }
 
+/// Preenche o campo "número" a partir do documento bruto (número novo ou URL legada wa.me).
+String marketingWhatsappNumeroParaCampo(MarketingSiteConfig raw) {
+  final n = raw.whatsappDemonstracaoNumero.trim();
+  if (n.isNotEmpty) return n;
+  final legacy = raw.whatsappDemonstracaoUrl.trim();
+  if (legacy.isEmpty) return '';
+  final uri = Uri.tryParse(legacy);
+  if (uri == null) return '';
+  if (uri.host == 'wa.me' || uri.host == 'api.whatsapp.com') {
+    if (uri.pathSegments.isNotEmpty) {
+      return uri.pathSegments.first.replaceAll(RegExp(r'\D'), '');
+    }
+    final phone = uri.queryParameters['phone'];
+    if (phone != null && phone.isNotEmpty) {
+      return phone.replaceAll(RegExp(r'\D'), '');
+    }
+  }
+  return '';
+}
+
 class _AdminMarketingSiteScreenState extends ConsumerState<AdminMarketingSiteScreen> {
   final _badge = TextEditingController();
   final _title = TextEditingController();
@@ -57,8 +77,7 @@ class _AdminMarketingSiteScreenState extends ConsumerState<AdminMarketingSiteScr
     _subtitle.text = raw.heroSubtitle.trim().isEmpty ? e.heroSubtitle : raw.heroSubtitle;
     _tagline.text = raw.heroTagline.trim().isEmpty ? e.heroTagline : raw.heroTagline;
     _heroImage.text = raw.heroImageUrl;
-    _whatsapp.text =
-        raw.whatsappDemonstracaoUrl.trim().isEmpty ? e.whatsappDemonstracaoUrl : raw.whatsappDemonstracaoUrl;
+    _whatsapp.text = marketingWhatsappNumeroParaCampo(raw);
     _email.text = raw.emailContato.trim().isEmpty ? e.emailContato : raw.emailContato;
     _emailSubject.text = raw.emailAssunto.trim().isEmpty ? e.emailAssunto : raw.emailAssunto;
     _termos.text = raw.urlTermosUso.trim().isEmpty ? e.urlTermosUso : raw.urlTermosUso;
@@ -76,7 +95,8 @@ class _AdminMarketingSiteScreenState extends ConsumerState<AdminMarketingSiteScr
         heroSubtitle: _subtitle.text.trim(),
         heroTagline: _tagline.text.trim(),
         heroImageUrl: _heroImage.text.trim(),
-        whatsappDemonstracaoUrl: _whatsapp.text.trim(),
+        whatsappDemonstracaoNumero: _whatsapp.text.trim(),
+        whatsappDemonstracaoUrl: '',
         emailContato: _email.text.trim(),
         emailAssunto: _emailSubject.text.trim(),
         urlTermosUso: _termos.text.trim(),
@@ -238,11 +258,18 @@ class _AdminMarketingSiteScreenState extends ConsumerState<AdminMarketingSiteScr
           controller: _whatsapp,
           decoration: InputDecoration(
             border: const OutlineInputBorder(),
-            labelText: 'URL completa do WhatsApp (demonstração)',
-            hintText: MarketingUrls.solicitarDemonstracao,
+            labelText: 'WhatsApp para demonstração (número)',
+            hintText: '5511999990000 (DDI + DDD + número, só dígitos)',
             hintStyle: TextStyle(color: hint, fontSize: 12),
           ),
-          maxLines: 3,
+          keyboardType: TextInputType.phone,
+          maxLines: 1,
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Usado nos botões "Solicitar demonstração", WhatsApp na área de contato e links equivalentes. '
+          'Deixe em branco para usar o número padrão do sistema.',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: hint),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -276,8 +303,8 @@ class _AdminMarketingSiteScreenState extends ConsumerState<AdminMarketingSiteScr
         ),
         const SizedBox(height: 6),
         Text(
-          'Padrão do sistema: URL fixa no Firebase Hosting (/downloads/MasterPalmCipa.apk), atualizada ao correr npm run release:android-web e fazer deploy. '
-          'Pode sobrescrever aqui (Play Store, outro CDN). Deixe em branco para usar o padrão.',
+          'O botão "App Android" na landing aparece só ao lado de "Solicitar demonstração" e "Acessar sistema" (topo e bloco final). '
+          'Padrão: APK no Hosting (/downloads/MasterPalmCipa.apk). Pode sobrescrever (Play Store ou URL HTTPS do .apk). Em branco = padrão.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: hint),
         ),
         const SizedBox(height: 24),
@@ -288,7 +315,7 @@ class _AdminMarketingSiteScreenState extends ConsumerState<AdminMarketingSiteScr
           decoration: InputDecoration(
             border: const OutlineInputBorder(),
             labelText: 'URL dos termos de uso',
-            hintText: MarketingUrls.termosDeUso,
+            hintText: 'https://cipa.mastepalm.com.br/termos',
             hintStyle: TextStyle(color: hint, fontSize: 12),
           ),
           keyboardType: TextInputType.url,
