@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/utils/app_download_launcher.dart';
 import '../../core/utils/launch_external_uri.dart';
 import '../../models/marketing_site_config.dart';
+import '../../widgets/common/app_brand_logo.dart';
 import 'cipa_landing_theme.dart';
 
 class CipaLandingHeader extends StatelessWidget {
@@ -39,42 +40,26 @@ class CipaLandingHeader extends StatelessWidget {
           children: [
             InkWell(
               onTap: () => onNavTap('hero'),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(10),
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: CipaLandingTheme.border),
                       color: Colors.white,
                     ),
-                    child: const Text(
-                      'MasterPalm',
-                      style: TextStyle(
-                        color: CipaLandingTheme.textPrimary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
+                    child: AppBrandLogo.banner(h: isCompact ? 36 : 42),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: CipaLandingTheme.blue.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: CipaLandingTheme.blue.withValues(alpha: 0.45)),
-                    ),
-                    child: const Text(
-                      'CIPA',
-                      style: TextStyle(
-                        color: CipaLandingTheme.blue,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                        letterSpacing: 1.2,
-                      ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'MasterPalm CIPA',
+                    style: TextStyle(
+                      color: CipaLandingTheme.textPrimary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: isCompact ? 14 : 16,
+                      letterSpacing: -0.2,
                     ),
                   ),
                 ],

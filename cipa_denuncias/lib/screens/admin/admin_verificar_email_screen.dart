@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../providers/providers.dart';
+import '../../widgets/common/app_brand_logo.dart';
 
 /// Bloqueia o painel até o e-mail ser verificado (link do Firebase Auth).
 class AdminVerificarEmailScreen extends ConsumerStatefulWidget {
@@ -81,7 +82,9 @@ class _AdminVerificarEmailScreenState extends ConsumerState<AdminVerificarEmailS
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.mark_email_unread_outlined, size: 56, color: Theme.of(context).colorScheme.primary),
+                  AppBrandLogo(height: 80, borderRadius: BorderRadius.circular(14)),
+                  const SizedBox(height: 12),
+                  Icon(Icons.mark_email_unread_outlined, size: 40, color: Theme.of(context).colorScheme.primary),
                   const SizedBox(height: 16),
                   Text(
                     'Verifique seu e-mail',

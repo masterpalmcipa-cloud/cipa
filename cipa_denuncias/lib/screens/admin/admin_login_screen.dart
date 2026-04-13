@@ -9,6 +9,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/saas/saas_access_policy.dart';
 import '../../core/utils/email_cadastro_admin.dart';
 import '../../providers/providers.dart';
+import '../../widgets/common/app_brand_logo.dart';
 
 String? _sanitizeNextParam(String? raw) {
   if (raw == null || raw.isEmpty) return null;
@@ -246,7 +247,9 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.no_accounts_outlined, size: 56, color: Theme.of(context).colorScheme.error),
+                    AppBrandLogo(height: 72, borderRadius: BorderRadius.circular(12)),
+                    const SizedBox(height: 12),
+                    Icon(Icons.no_accounts_outlined, size: 40, color: Theme.of(context).colorScheme.error),
                     const SizedBox(height: 16),
                     Text(
                       'Conta sem acesso ao painel',
@@ -297,7 +300,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.admin_panel_settings_outlined, size: 56, color: Theme.of(context).colorScheme.primary),
+                  AppBrandLogo.auth(),
                   const SizedBox(height: 16),
                   Text(
                     'Painel CIPA',

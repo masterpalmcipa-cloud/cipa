@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/masterpalm_dono.dart';
 import '../../models/usuario_admin.dart';
 import '../../providers/providers.dart';
+import 'app_brand_logo.dart';
 
 /// Menu lateral padrão do painel administrativo.
 class AdminDrawer extends ConsumerWidget {
@@ -25,7 +26,12 @@ class AdminDrawer extends ConsumerWidget {
           UserAccountsDrawerHeader(
             accountName: const Text('Administrador'),
             accountEmail: Text(email.isEmpty ? '—' : email),
-            currentAccountPicture: const CircleAvatar(child: Icon(Icons.person)),
+            currentAccountPicture: CircleAvatar(
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: ClipOval(
+                child: AppBrandLogo(height: 40, width: 40, fit: BoxFit.cover),
+              ),
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.dashboard_outlined),

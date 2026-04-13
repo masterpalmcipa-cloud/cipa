@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/errors/app_exception.dart';
 import '../../models/plano_contrato_admin.dart';
 import '../../providers/providers.dart';
+import '../../widgets/common/app_brand_logo.dart';
 
 /// Primeiro acesso após cadastro: escolha de plano (cadastro não exibe mais os planos).
 class AdminOnboardingPlanoScreen extends ConsumerStatefulWidget {
@@ -101,6 +102,8 @@ class _AdminOnboardingPlanoScreenState extends ConsumerState<AdminOnboardingPlan
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Center(child: AppBrandLogo(height: MediaQuery.sizeOf(context).width < 520 ? 80 : 100)),
+                const SizedBox(height: 20),
                 Text(
                   'Bem-vindo ao MasterPalm CIPA',
                   textAlign: TextAlign.center,

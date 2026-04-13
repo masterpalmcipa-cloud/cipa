@@ -17,10 +17,15 @@
   <meta property="og:title" content="MasterPalm CIPA | Canal de denúncias com gestão, protocolo e rastreabilidade">
   <meta property="og:description" content="Sistema profissional para registro e acompanhamento de denúncias internas, com protocolo, sigilo, organização e painel administrativo para empresas.">
   <meta property="og:locale" content="pt_BR">
+  <meta property="og:image" content="https://cipa.masterpalm.com.br/branding/masterpalm_cipa_brand.png">
+  <meta property="og:image:secure_url" content="https://cipa.masterpalm.com.br/branding/masterpalm_cipa_brand.png">
+  <meta property="og:image:alt" content="MasterPalm CIPA — segurança do trabalho e canal de denúncias">
 
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="MasterPalm CIPA | Canal de denúncias com gestão, protocolo e rastreabilidade">
   <meta name="twitter:description" content="Sistema profissional para registro e acompanhamento de denúncias internas, com protocolo, sigilo e painel administrativo.">
+  <meta name="twitter:image" content="https://cipa.masterpalm.com.br/branding/masterpalm_cipa_brand.png">
+  <meta name="twitter:image:alt" content="MasterPalm CIPA — segurança do trabalho e canal de denúncias">
 
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -28,11 +33,46 @@
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="preload" href="branding/masterpalm_cipa_brand.png" as="image">
 
   <title>MasterPalm CIPA | Canal de denúncias com gestão, protocolo e rastreabilidade</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #mp-web-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 999999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #F4FBF7;
+      transition: opacity 0.35s ease;
+    }
+    #mp-web-splash.mp-hide { opacity: 0; pointer-events: none; }
+    #mp-web-splash img {
+      width: min(42vw, 200px);
+      height: auto;
+      max-height: min(38vh, 220px);
+      object-fit: contain;
+    }
+  </style>
 </head>
 <body>
+  <div id="mp-web-splash">
+    <img src="branding/masterpalm_cipa_brand.png" alt="MasterPalm CIPA" width="200" height="200" decoding="async" fetchpriority="high">
+  </div>
+  <script>
+    (function () {
+      window.addEventListener('flutter-first-frame', function () {
+        var el = document.getElementById('mp-web-splash');
+        if (!el) return;
+        el.classList.add('mp-hide');
+        setTimeout(function () { el.remove(); }, 400);
+      });
+    })();
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

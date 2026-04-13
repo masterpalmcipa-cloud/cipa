@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../providers/providers.dart';
+import '../widgets/common/app_brand_logo.dart';
 
 class SplashScreen extends ConsumerWidget {
   const SplashScreen({super.key});
@@ -19,10 +20,8 @@ class SplashScreen extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Spacer(),
-              Icon(
-                Icons.verified_user_outlined,
-                size: 72,
-                color: Theme.of(context).colorScheme.primary,
+              AppBrandLogo.hero(
+                maxHeight: MediaQuery.sizeOf(context).shortestSide < 400 ? 96 : 120,
               ),
               const SizedBox(height: 24),
               Text(

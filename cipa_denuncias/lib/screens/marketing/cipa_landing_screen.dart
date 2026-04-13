@@ -7,6 +7,7 @@ import '../../core/utils/launch_external_uri.dart';
 import '../../models/marketing_site_config.dart';
 import '../../models/plano_contrato_admin.dart';
 import '../../providers/providers.dart';
+import '../../widgets/common/app_brand_logo.dart';
 import 'cipa_landing_theme.dart';
 import 'cipa_landing_widgets.dart';
 
@@ -241,6 +242,12 @@ class _CipaLandingScreenState extends ConsumerState<CipaLandingScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Center(
+                  child: AppBrandLogo.hero(
+                    maxHeight: MediaQuery.sizeOf(context).width < 600 ? 100 : 128,
+                  ),
+                ),
+                const SizedBox(height: 20),
                 if (cfg.heroImageUrl.isNotEmpty) ...[
                   ClipRRect(
                     borderRadius: BorderRadius.circular(14),

@@ -3,6 +3,8 @@
 #
 # Se `firebase deploy` falhar com "content hash doesn't match content": rode com -Clean e tente de novo;
 # atualize firebase-tools: npm i -g firebase-tools@latest
+#
+# Pipeline completo (Firestore, Storage, Functions, Hosting, icones, testes): veja deploy_completo.ps1
 
 param(
   [switch]$DeployHosting,
