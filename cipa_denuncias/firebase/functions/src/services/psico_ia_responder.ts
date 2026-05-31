@@ -4,6 +4,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 
 import type { EmpresaDoc } from "../types/firestore_docs";
 import { logger } from "../utils/logger";
+import { validarAccessTokenVisitante } from "./psico_pin_security";
 import {
   PSICO_IA_MAX_OUTPUT_TOKENS,
   PSICO_IA_MODELO_PADRAO,
@@ -16,6 +17,8 @@ export interface PsicoIaResponderPayload {
   sessionId?: string;
   empresaSlug?: string;
   textoUsuario?: string;
+  /** Token emitido após criar sessão ou validar PIN (não expõe pinHash). */
+  accessToken?: string;
 }
 
 interface GeminiResponse {
@@ -57,8 +60,9 @@ export async function executarPsicoIaResponder(
   const sessionId = data.sessionId?.trim();
   const empresaSlug = data.empresaSlug?.trim();
   const textoUsuario = data.textoUsuario?.trim();
-  if (!sessionId || !empresaSlug || !textoUsuario) {
-    throw new HttpsError("invalid-argument", "Informe sessionId, empresaSlug e textoUsuario.");
+  const accessToken = data.accessToken?.trim();
+  if (!sessionId || !empresaSlug || !textoUsuario || !accessToken) {
+    throw new HttpsError("invalid-argument", "Informe sessionId, empresaSlug, textoUsuario e accessToken.");
   }
 
   const sessRef = db.collection("psico_sessoes").doc(sessionId);
@@ -67,7 +71,12 @@ export async function executarPsicoIaResponder(
     throw new HttpsError("not-found", "Sessão não encontrada.");
   }
 
-  const sess = sessSnap.data() as { empresaId?: string; empresaSlug?: string; status?: string };
+  const sessRaw = sessSnap.data() as Record<string, unknown>;
+  if (!validarAccessTokenVisitante(sessRaw, accessToken)) {
+    throw new HttpsError("permission-denied", "Acesso expirado. Entre de novo com protocolo e PIN.");
+  }
+
+  const sess = sessRaw as { empresaId?: string; empresaSlug?: string; status?: string };
   if (sess.status === "encerrada") {
     throw new HttpsError("failed-precondition", "Esta conversa foi encerrada.");
   }

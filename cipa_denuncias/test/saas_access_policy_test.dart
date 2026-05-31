@@ -35,6 +35,18 @@ void main() {
       );
 
   group('SaasAccessPolicy.operacaoLiberada', () {
+    test('vencida bloqueia operação', () {
+      final u = baseUsuario(plano: 'mensal', status: 'ativa');
+      final e = baseEmpresa(
+        SaasBilling(
+          planoContrato: 'mensal',
+          assinaturaStatus: 'vencida',
+          assinaturaExpiraEm: DateTime.now().subtract(const Duration(days: 1)),
+        ),
+      );
+      expect(SaasAccessPolicy.operacaoLiberada(empresa: e, usuario: u), isFalse);
+    });
+
     test('pendente_escolha bloqueia', () {
       final u = baseUsuario(plano: 'pendente_escolha', status: 'pendente_escolha');
       final e = baseEmpresa(const SaasBilling(planoContrato: 'pendente_escolha', assinaturaStatus: 'pendente_escolha'));

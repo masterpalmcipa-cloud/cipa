@@ -12,12 +12,14 @@ class PsicoIaService {
     required String sessionId,
     required String empresaSlug,
     required String textoUsuario,
+    required String accessToken,
   }) async {
     final callable = _functions.httpsCallable('psicoIaResponder');
     await callable.call(<String, dynamic>{
       'sessionId': sessionId,
       'empresaSlug': empresaSlug.trim(),
       'textoUsuario': textoUsuario.trim(),
+      'accessToken': accessToken.trim(),
     }).catchError((Object e) {
       if (e is FirebaseFunctionsException) {
         throw AppException(_mensagemFunctions(e.message, e.code));

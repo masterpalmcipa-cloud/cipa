@@ -152,8 +152,18 @@ export async function executarCriarCheckoutSaas(
     backUrls,
   });
 
-  const checkoutUrl = pref.init_point ?? pref.sandbox_init_point ?? "";
+  const emulator = process.env.FUNCTIONS_EMULATOR === "true";
+  const prodInit = pref.init_point?.trim() ?? "";
+  const sandboxInit = pref.sandbox_init_point?.trim() ?? "";
+  const checkoutUrl = prodInit || (emulator ? sandboxInit : "");
   if (!checkoutUrl) {
+    if (!emulator && !prodInit && sandboxInit) {
+      logger.error("saas_checkout_sandbox_em_producao", { empresaId, tipo });
+      throw new HttpsError(
+        "failed-precondition",
+        "Checkout em modo sandbox detectado. Configure credenciais de produção no Mercado Pago.",
+      );
+    }
     throw new HttpsError("internal", "Checkout indisponível. Tente novamente.");
   }
 

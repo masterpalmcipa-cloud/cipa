@@ -56,7 +56,7 @@ class SaasAccessPolicy {
         (billing?.assinaturaStatus ?? usuario.assinaturaStatus ?? 'pendente').trim().toLowerCase();
 
     /// Bloqueio manual pelo dono MasterPalm — volta a operar só com nova assinatura ou nova liberação manual.
-    if (status == 'bloqueada_dono') {
+    if (status == 'bloqueada_dono' || status == 'vencida') {
       return false;
     }
 

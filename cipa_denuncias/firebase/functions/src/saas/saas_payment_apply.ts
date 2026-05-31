@@ -8,6 +8,7 @@ import {
   type SaasProdutoCheckout,
 } from "./saas_constants";
 import { logger } from "../utils/logger";
+import { syncSaasBillingEmpresaEAdmins } from "./saas_billing_sync";
 
 function asString(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
@@ -212,5 +213,83 @@ export async function processarPagamentoSaasSeAprovado(
   });
 
   logger.info("saas_payment_applied", { pid, empresaId, tipo });
+
+  const empSnapAfter = await db.collection("empresas").doc(empresaId).get();
+  const bAfter = (empSnapAfter.data()?.saasBilling ?? {}) as Record<string, unknown>;
+  const slotsAfter = typeof bAfter.filiaisSlotsPagos === "number" ? bAfter.filiaisSlotsPagos : 0;
+  if (tipo === "filial_extra") {
+    await syncSaasBillingEmpresaEAdmins(
+      db,
+      empresaId,
+      { filiaisSlotsPagos: slotsAfter },
+      { filiaisSlotsPagos: slotsAfter },
+      [asString(meta.saasUid)],
+    );
+  }
+
   return { ok: true };
+}
+
+function mapStatusCobranca(mpStatus: string): string | null {
+  const s = mpStatus.toLowerCase();
+  if (s === "pending" || s === "in_process" || s === "in_mediation") return "pendente_mp";
+  if (s === "rejected" || s === "cancelled" || s === "failed") return "rejeitada";
+  if (s === "refunded" || s === "charged_back") return "estornada";
+  return null;
+}
+
+async function atualizarCobrancaPorStatusMp(
+  db: admin.firestore.Firestore,
+  cobrancaId: string,
+  empresaId: string,
+  paymentId: string,
+  mpStatus: string,
+): Promise<void> {
+  const mapped = mapStatusCobranca(mpStatus);
+  if (!mapped || !cobrancaId) return;
+  const cRef = db.collection("cobrancas_saas").doc(cobrancaId);
+  const cSnap = await cRef.get();
+  if (!cSnap.exists) return;
+  if (asString((cSnap.data() as { empresaId?: string }).empresaId) !== empresaId) return;
+  if ((cSnap.data() as { status?: string }).status === "aprovada") return;
+
+  await cRef.update({
+    status: mapped,
+    paymentId,
+    mpStatus: mpStatus.toLowerCase(),
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+}
+
+/**
+ * Processa notificação de pagamento (todos os status relevantes).
+ * Aprovado: idempotência em saas_mp_processed. Demais: atualiza cobrancas_saas.
+ */
+export async function processarEventoWebhookPagamentoSaas(
+  db: admin.firestore.Firestore,
+  accessToken: string,
+  paymentId: string,
+): Promise<{ ok: boolean; jaProcessado?: boolean; ignorado?: string; erro?: string }> {
+  const pid = paymentId.trim();
+  if (!pid) return { ok: true, ignorado: "empty_id" };
+
+  const pay = await buscarPagamentoMp(accessToken, pid);
+  if (!pay) {
+    return { ok: false, erro: "payment_fetch_failed" };
+  }
+
+  const status = asString(pay.status).toLowerCase();
+  const meta = (pay.metadata ?? {}) as Record<string, unknown>;
+  const empresaId = asString(meta.saasEmpresaId);
+  const cobrancaId = asString(meta.saasCobrancaId);
+
+  if (status === "approved") {
+    return processarPagamentoSaasSeAprovado(db, accessToken, pid);
+  }
+
+  if (empresaId && cobrancaId) {
+    await atualizarCobrancaPorStatusMp(db, cobrancaId, empresaId, pid, status);
+  }
+
+  return { ok: true, ignorado: `status_${status || "unknown"}` };
 }

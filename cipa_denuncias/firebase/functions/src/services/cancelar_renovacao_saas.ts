@@ -2,6 +2,7 @@ import * as admin from "firebase-admin";
 import { HttpsError } from "firebase-functions/v2/https";
 
 import { reembolsarPagamentoTotal } from "../saas/mercadopago_saas_client";
+import { syncSaasBillingEmpresaEAdmins } from "../saas/saas_billing_sync";
 import { logger } from "../utils/logger";
 
 function adminEmpresaId(data: admin.firestore.DocumentData | undefined): string {
@@ -140,11 +141,16 @@ export async function executarCancelarRenovacaoSaas(
     );
   }
 
-  await empRef.update({
-    "saasBilling.renovacaoCancelada": true,
-    "saasBilling.renovacaoCanceladaEm": admin.firestore.FieldValue.serverTimestamp(),
-    "saasBilling.updatedAt": admin.firestore.FieldValue.serverTimestamp(),
-  });
+  await syncSaasBillingEmpresaEAdmins(
+    db,
+    empresaId,
+    {
+      renovacaoCancelada: true,
+      renovacaoCanceladaEm: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    undefined,
+    [uid],
+  );
 
   logger.info("saas_renovacao_cancelada", { empresaId, uid });
   return { ok: true, reembolsoGarantia: false };

@@ -38,6 +38,7 @@ import '../services/acompanhamento_denuncia_service.dart';
 import '../services/admin_registration_service.dart';
 import '../services/denuncia_submit_service.dart';
 import '../services/psico_ia_service.dart';
+import '../services/psico_chat_visitante_service.dart';
 import '../services/psico_retorno_service.dart';
 import '../services/storage_service.dart';
 
@@ -207,6 +208,7 @@ final denunciaSubmitServiceProvider = Provider<DenunciaSubmitService>(
   (ref) => DenunciaSubmitService(
     ref.watch(denunciaRepositoryProvider),
     ref.watch(denunciaAnexoUploadServiceProvider),
+    ref.watch(firebaseFunctionsProvider),
   ),
 );
 
@@ -216,6 +218,10 @@ final psicoRetornoServiceProvider = Provider<PsicoRetornoService>(
 
 final psicoIaServiceProvider = Provider<PsicoIaService>(
   (ref) => PsicoIaService(ref.watch(firebaseFunctionsProvider)),
+);
+
+final psicoChatVisitanteServiceProvider = Provider<PsicoChatVisitanteService>(
+  (ref) => PsicoChatVisitanteService(ref.watch(firebaseFunctionsProvider)),
 );
 
 /// Empresa ativa do canal público (por slug da URL). Usado em apoio psicológico e denúncia.

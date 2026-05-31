@@ -41,6 +41,22 @@ class SaasBillingService {
     }
   }
 
+  /// Reprocessa pagamento no Mercado Pago (pagamento aprovado órfão).
+  Future<Map<String, dynamic>> reconciliarPagamento({
+    String? paymentId,
+    String? cobrancaId,
+  }) async {
+    try {
+      final res = await _functions.httpsCallable('reconciliarPagamentoSaas').call<Map<String, dynamic>>({
+        if (paymentId != null && paymentId.trim().isNotEmpty) 'paymentId': paymentId.trim(),
+        if (cobrancaId != null && cobrancaId.trim().isNotEmpty) 'cobrancaId': cobrancaId.trim(),
+      });
+      return Map<String, dynamic>.from(res.data as Map? ?? {});
+    } on FirebaseFunctionsException catch (e) {
+      throw AppException(e.message ?? 'Não foi possível reconciliar o pagamento.');
+    }
+  }
+
   Future<String> criarCheckout({
     required String tipo, // mensal | trimestral | anual | filial_extra
     String? appBaseUrl,

@@ -1,21 +1,15 @@
-import { createHash, timingSafeEqual } from "crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 
-function hashPin(pin: string, salt: string): string {
-  return createHash("sha256").update(`${pin}${salt}`, "utf8").digest("hex");
-}
-
-function safeEqualHex(a: string, b: string): boolean {
-  try {
-    const ba = Buffer.from(a, "hex");
-    const bb = Buffer.from(b, "hex");
-    if (ba.length !== bb.length) return false;
-    return timingSafeEqual(ba, bb);
-  } catch {
-    return false;
-  }
-}
+import { assertRateLimit, clientIpHashFromRequest } from "../security/rate_limit";
+import {
+  assertPinNaoBloqueado,
+  gerarAccessTokenVisitante,
+  hashPin,
+  limparPinTentativasERegistrarAcesso,
+  registrarPinInvalido,
+  safeEqualHex,
+} from "./psico_pin_security";
 
 export interface RetornoPsicoSessaoPayload {
   empresaSlug?: string;
@@ -26,14 +20,16 @@ export interface RetornoPsicoSessaoPayload {
 export interface RetornoPsicoSessaoResult {
   ok: true;
   sessionId: string;
+  accessToken: string;
 }
 
 /**
- * Retorno anônimo à sessão de apoio psicológico: valida protocolo + PIN (mesmo esquema da denúncia).
+ * Retorno anônimo à sessão de apoio psicológico: valida protocolo + PIN no servidor.
  */
 export async function executarRetornoPsicoSessao(
   db: Firestore,
   data: RetornoPsicoSessaoPayload,
+  clientIp?: string,
 ): Promise<RetornoPsicoSessaoResult> {
   const empresaSlug = data.empresaSlug?.trim();
   const protocolo = data.protocolo?.trim();
@@ -41,6 +37,9 @@ export async function executarRetornoPsicoSessao(
   if (!empresaSlug || !protocolo || !pin) {
     throw new HttpsError("invalid-argument", "Informe empresa, protocolo e PIN.");
   }
+
+  const ipHash = clientIpHashFromRequest(clientIp);
+  await assertRateLimit(db, "psico_pin", `${empresaSlug}_${protocolo}_${ipHash}`);
 
   const empQ = await db
     .collection("empresas")
@@ -71,7 +70,10 @@ export async function executarRetornoPsicoSessao(
   }
 
   const snap = qs.docs[0];
+  const ref = snap.ref;
   const d = snap.data() as Record<string, unknown>;
+  assertPinNaoBloqueado(d);
+
   const pinSalt = typeof d.pinSalt === "string" ? d.pinSalt.trim() : "";
   const pinHash = typeof d.pinHash === "string" ? d.pinHash.trim().toLowerCase() : "";
 
@@ -84,11 +86,15 @@ export async function executarRetornoPsicoSessao(
 
   const expected = hashPin(pin, pinSalt);
   if (!safeEqualHex(expected, pinHash)) {
+    await registrarPinInvalido(ref, d);
     throw new HttpsError(
       "not-found",
       "Protocolo ou PIN incorretos. Verifique os dados e tente novamente.",
     );
   }
 
-  return { ok: true, sessionId: snap.id };
+  const accessToken = gerarAccessTokenVisitante();
+  await limparPinTentativasERegistrarAcesso(ref, accessToken);
+
+  return { ok: true, sessionId: snap.id, accessToken };
 }

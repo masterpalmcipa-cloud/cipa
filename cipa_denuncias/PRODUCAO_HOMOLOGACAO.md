@@ -4,98 +4,113 @@
 
 1. Na pasta do app (`cipa_denuncias`), associe o projeto Firebase (copie `.firebaserc.example` → `.firebaserc` ou rode `firebase use --add`).
 2. Gere opções reais: `flutterfire configure` (substitui `lib/firebase_options.dart`).
-3. Build de produção:
+3. Build de produção (App Check Web):
 
    ```bash
-   flutter build web --release
+   flutter build web --release --dart-define=APP_CHECK_RECAPTCHA_SITE_KEY=SEU_SITE_KEY
    ```
 
-4. Deploy do site:
+4. Deploy:
 
    ```bash
    firebase deploy --only hosting
    ```
 
-5. **SPA / GoRouter:** o `firebase.json` já define `rewrites` de `**` → `/index.html`, para `/d/:slug`, `/admin/*` e refresh no navegador funcionarem.
-6. **Domínio:** Firebase Console → Hosting → **Add custom domain** → siga verificação DNS (A/AAAA ou CNAME conforme indicado).
+5. **SPA / GoRouter:** `firebase.json` com rewrites `**` → `/index.html`.
+6. **Domínio:** Firebase Console → Hosting → custom domain.
 
-## Secrets e backend (resumo)
+## Android (Play Store)
 
-| Onde | O quê |
-|------|--------|
-| Firebase → Functions → Secrets | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` |
-| Opcional env na função | `WHATSAPP_API_VERSION` (ex.: `v21.0`) |
-| Nunca no app Flutter | token WhatsApp |
+1. Copie `android/key.properties.example` → `android/key.properties` (não commitar).
+2. Gere keystore (exemplo no `.example`).
+3. Build:
 
-Deploy das functions (após `npm run build` em `firebase/functions`):
+   ```bash
+   flutter build appbundle --release
+   ```
+
+Sem `key.properties`, o release local ainda usa debug signing (apenas para teste).
+
+## Secrets obrigatórios (Firebase Functions)
+
+| Secret / env | Uso |
+|--------------|-----|
+| `WHATSAPP_TOKEN` | Alertas WhatsApp (fallback plataforma) |
+| `WHATSAPP_PHONE_NUMBER_ID` | Graph API |
+| `EMAIL_SMTP_URL` | E-mails de alerta |
+| `EMAIL_FROM` | Remetente |
+| `PUBLIC_APP_BASE_URL` | Links nos e-mails |
+| `MERCADOPAGO_SAAS_ACCESS_TOKEN` | Checkout assinatura SaaS |
+| `MERCADOPAGO_SAAS_WEBHOOK_SECRET` | **Obrigatório em produção** — assinatura webhook MP |
+| `GEMINI_API_KEY` | Apoio psicológico com IA (opcional) |
+| `ENFORCE_APP_CHECK_CRITICAL` | `true` ou `1` em produção |
+| `WHATSAPP_API_VERSION` | Opcional (default `v21.0`) |
+
+Configure:
 
 ```bash
-firebase deploy --only functions
+firebase functions:secrets:set WHATSAPP_TOKEN
+firebase functions:secrets:set WHATSAPP_PHONE_NUMBER_ID
+# ... demais secrets
 ```
 
-Nomes exportados no código TypeScript: `onDenunciaCreatedWhatsapp`, `reenviarNotificacaoDenuncia`.
+Variável de ambiente (não secret): `ENFORCE_APP_CHECK_CRITICAL=true` nas funções críticas.
 
-## QR Code real
+## App Check
 
-Gere um QR apontando para:
+1. Firebase Console → App Check → registrar apps (Web reCAPTCHA v3, Android Play Integrity).
+2. Enforcement em **Cloud Functions** e **Firestore** (após homologar fluxos).
+3. Web build com `APP_CHECK_RECAPTCHA_SITE_KEY`.
 
-`https://SEU_DOMINIO/d/SLUG_DA_EMPRESA`
+## Deploy backend
 
-O `SLUG_DA_EMPRESA` deve ser exatamente o campo `slug` do documento em `empresas` (empresa ativa).
+```bash
+cd firebase/functions && npm install && npm run build
+cd ../..
+firebase deploy --only functions,firestore:rules
+```
 
-## Empresa inicial (Firestore ou app admin)
+Funções novas/relevantes: `criarPsicoSessaoPublica`, `psicoChatVisitante`, `verificarLimiteDenunciaPublica`, `reconciliarPagamentoSaas`, `expirarAssinaturasSaasDiario`.
 
-- Coleção `empresas`: `nome`, `slug`, `whatsapp` (E.164), `ativo: true`, `permitirAnonima` / `permitirIdentificada`, etc.
+## QR Code
 
-## Admin inicial
+`https://SEU_DOMINIO/d/SLUG_DA_EMPRESA` — `slug` em `empresas`, `ativo: true`.
 
-1. **Automático:** `firebase/scripts` → `npm install` e `npm run seed` (veja `CONFIGURACAO.md` — credenciais `GOOGLE_APPLICATION_CREDENTIALS`).
-2. **Manual:** Authentication (e-mail/senha) + Firestore `usuarios_admin/{UID}` com `email`, `nome`, `empresaIds`, `role`, `ativo: true`.
+## Testes manuais pós-deploy
 
-## Teste ponta a ponta (rápido)
+### Denúncia pública
 
-1. Abrir `/d/slug` → enviar denúncia → protocolo na tela de sucesso.
-2. Firestore: documento em `denuncias`; opcional imagem em Storage.
-3. Function: `notificacaoWhatsappStatus` e `logs_envio`.
-4. Admin: login → lista → detalhe → status → reenviar WhatsApp → logout.
+- [ ] `/d/{slug}` envia denúncia; rate limit após muitos envios.
+- [ ] `notificacaoWhatsappStatus` → `enviado` ou `erro`.
+- [ ] `logs_envio` canal whatsapp.
 
----
+### Apoio psicológico
 
-## Checklist de homologação (produção)
+- [ ] Criar sessão → protocolo + PIN; botão “Ir para conversa” com token (sem ler Firestore direto).
+- [ ] Retorno protocolo+PIN; após 8 erros, bloqueio temporário.
+- [ ] Chat humano e IA (se habilitada) via callables.
+- [ ] Admin vê sessão/mensagens no painel.
 
-Marque após validar em ambiente real (staging/prod).
+### SaaS / Mercado Pago
 
-### Público
+- [ ] Onboarding plano free → trial 7 dias.
+- [ ] Checkout mensal → webhook `approved` → `saasBilling` ativa + `usuarios_admin` espelhado.
+- [ ] Pagamento `pending` → `cobrancas_saas` = `pendente_mp`.
+- [ ] Pagamento rejeitado → `rejeitada`.
+- [ ] Aba Cobranças → **Reconciliar** em cobrança pendente (se webhook falhou).
+- [ ] Após `assinaturaExpiraEm` no passado, job diário marca `vencida` e bloqueia painel.
 
-- [ ] `/` carrega (splash / início).
-- [ ] `/d/{slug}` com slug válido e empresa ativa: formulário e envio OK.
-- [ ] `/d/{slug}` com slug inexistente ou empresa inativa: mensagem amigável, sem crash.
-- [ ] `/d/` ou slug vazio: mensagem de link inválido.
-- [ ] `/d/{slug}/sucesso?p=...`: protocolo exibido e copiável.
-- [ ] Refresh (F5) em `/d/...` e `/admin/...` não quebra (Hosting com rewrite).
-- [ ] Upload de imagem opcional (tamanho/tipo dentro do permitido).
+### Segurança
 
-### Firestore / WhatsApp
+- [ ] Webhook MP sem assinatura válida → HTTP 403.
+- [ ] Callables críticas sem App Check (com enforce ligado) → falha controlada.
+- [ ] Cliente não lê `psico_sessoes` nem `pinHash` no Firestore.
 
-- [ ] Denúncia criada com `status=recebida`, `notificacaoWhatsappStatus=pendente` → após function, `enviado` ou `erro` coerente.
-- [ ] `logs_envio` com registro do canal WhatsApp quando a function roda.
+## LGPD
 
-### Admin
+Textos em `/privacidade` e `/termos` são modelo — revisão jurídica pendente antes de escala comercial.
 
-- [ ] `/admin/login`: login OK; usuário sem `usuarios_admin` vê bloqueio e pode sair.
-- [ ] Rotas `/admin/dashboard`, `/admin/denuncias`, `/admin/denuncias/:id` exigem sessão + admin ativo.
-- [ ] Lista: busca/filtros; clique abre detalhe.
-- [ ] Detalhe: dados completos; alteração de status persiste e `updatedAt` muda.
-- [ ] Reenviar alerta WhatsApp: loading + feedback; sem token no cliente.
-- [ ] Logout e novo login estáveis.
+## Checklist legado (admin)
 
-### QR / edge cases
-
-- [ ] QR com URL de produção abre o canal correto.
-- [ ] Empresa inativa: canal indisponível (público).
-- [ ] Empresa sem anônima e sem identificada: mensagem de indisponível.
-
-### Segurança básica (revisão)
-
-- [ ] Regras Firestore e Storage publicadas e alinhadas ao fluxo atual.
-- [ ] Nenhum segredo WhatsApp no repositório nem no app.
+- [ ] Login, denúncias, reenviar WhatsApp, logout.
+- [ ] Empresa inativa bloqueia canal público.

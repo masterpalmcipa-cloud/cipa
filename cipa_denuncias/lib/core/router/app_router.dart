@@ -23,6 +23,7 @@ import '../../screens/admin/admin_politicas_compliance_list_screen.dart';
 import '../../screens/admin/admin_psico_sessao_screen.dart';
 import '../../screens/admin/admin_psico_sessoes_list_screen.dart';
 import '../../models/denuncia_sucesso_extra.dart';
+import '../../models/psico_chat_access.dart';
 import '../../models/psico_sucesso_extra.dart';
 import '../../screens/public/public_acompanhamento_screen.dart';
 import '../../screens/public/public_denuncia_screen.dart';
@@ -208,10 +209,17 @@ final goRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/d/:slug/apoio-psico/chat/:sessionId',
-        builder: (context, state) => PublicPsicoChatScreen(
-          slug: state.pathParameters['slug'] ?? '',
-          sessionId: state.pathParameters['sessionId'] ?? '',
-        ),
+        builder: (context, state) {
+          final extra = state.extra;
+          final token = extra is PsicoChatAccess
+              ? extra.accessToken
+              : (extra is PsicoSucessoExtra ? extra.accessToken : '');
+          return PublicPsicoChatScreen(
+            slug: state.pathParameters['slug'] ?? '',
+            sessionId: state.pathParameters['sessionId'] ?? '',
+            accessToken: token,
+          );
+        },
       ),
       GoRoute(
         path: '/d/:slug/apoio-psico/sucesso',
@@ -224,6 +232,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               sessionId: extra.sessionId,
               protocolo: extra.protocolo,
               pinAcompanhamento: extra.pinAcompanhamento,
+              accessToken: extra.accessToken,
             );
           }
           return PublicPsicoSucessoScreen(

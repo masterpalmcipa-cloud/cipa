@@ -563,6 +563,10 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /rate_limits/{id} {
+      allow read, write: if false;
+    }
+
     match /denuncias/{denunciaId} {
       allow read: if isActiveAdmin() && ownsEmpresa(resource.data.empresaId);
 
@@ -735,47 +739,28 @@ service cloud.firestore {
     }
 
     match /psico_sessoes/{sessionId} {
-      allow get: if resource != null;
-      allow list: if isActiveAdmin() && ownsEmpresa(resource.data.empresaId);
-      allow create: if psicoSessaoCreateValido();
-      // Visitante: o app atualiza só `updatedAt` após enviar mensagem. Mesmo padrão do canal público:
-      // sessão Firebase pode existir (ex.: admin a testar no mesmo browser) — não exigir só auth==null.
+      allow get, list: if isActiveAdmin() && ownsEmpresa(resource.data.empresaId);
+      // Criação/atualização pelo visitante: Cloud Functions (Admin SDK).
+      allow create: if false;
       allow update: if isActiveAdmin()
         && ownsEmpresa(resource.data.empresaId)
         && psicoSessaoImutaveisPreservados()
         && psicoSessaoStatusValido(request.resource.data.status)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
-        || (
-          (request.auth == null
-            || (request.auth != null
-              && !exists(/databases/$(database)/documents/usuarios_admin/$(request.auth.uid))))
-          && resource.data.status != 'encerrada'
-          && psicoSessaoImutaveisPreservados()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
-        );
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if false;
     }
 
     match /psico_sessoes/{sessionId}/mensagens/{msgId} {
-      allow read: if exists(/databases/$(database)/documents/psico_sessoes/$(sessionId));
-      allow create: if exists(/databases/$(database)/documents/psico_sessoes/$(sessionId))
+      allow read: if isActiveAdmin()
+        && ownsEmpresa(get(/databases/$(database)/documents/psico_sessoes/$(sessionId)).data.empresaId);
+      allow create: if isActiveAdmin()
+        && ownsEmpresa(get(/databases/$(database)/documents/psico_sessoes/$(sessionId)).data.empresaId)
         && get(/databases/$(database)/documents/psico_sessoes/$(sessionId)).data.status != 'encerrada'
-        && (
-          ((request.auth == null
-              || (request.auth != null
-                && !exists(/databases/$(database)/documents/usuarios_admin/$(request.auth.uid))))
-            && psicoMsgDenuncianteVisitanteKeysOk())
-          || (isActiveAdmin()
-            && ownsEmpresa(get(/databases/$(database)/documents/psico_sessoes/$(sessionId)).data.empresaId)
-            && psicoMsgDenuncianteVisitanteKeysOk())
-          || (isActiveAdmin()
-            && ownsEmpresa(get(/databases/$(database)/documents/psico_sessoes/$(sessionId)).data.empresaId)
-            && request.resource.data.keys().hasOnly(['texto', 'autor', 'createdAt'])
-            && request.resource.data.autor == 'psicologa'
-            && request.resource.data.texto is string
-            && request.resource.data.texto.size() >= 1
-            && request.resource.data.texto.size() <= 4000)
-        );
+        && request.resource.data.keys().hasOnly(['texto', 'autor', 'createdAt'])
+        && request.resource.data.autor == 'psicologa'
+        && request.resource.data.texto is string
+        && request.resource.data.texto.size() >= 1
+        && request.resource.data.texto.size() <= 4000;
       allow update, delete: if false;
     }
 

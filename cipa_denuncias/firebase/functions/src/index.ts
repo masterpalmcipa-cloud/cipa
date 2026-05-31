@@ -3,6 +3,7 @@ import * as admin from "firebase-admin";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onDocumentCreated, onDocumentDeleted, onDocumentUpdated } from "firebase-functions/v2/firestore";
 import { onCall, onRequest, HttpsError } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
 import { defineSecret, defineString } from "firebase-functions/params";
 
 import { createDenunciaNotificationService } from "./services/denuncia_notification_service";
@@ -47,6 +48,22 @@ import {
   type CriarCheckoutSaasPayload,
 } from "./saas/saas_checkout_callable";
 import { assertCriticalAppCheck } from "./security/critical_app_check";
+import { assertRateLimit } from "./security/rate_limit";
+import { callableClientIp } from "./security/callable_request_utils";
+import {
+  executarCriarPsicoSessaoPublica,
+  type CriarPsicoSessaoPublicaPayload,
+} from "./services/criar_psico_sessao_publica";
+import {
+  executarPsicoChatVisitante,
+  type PsicoChatVisitantePayload,
+} from "./services/psico_chat_visitante";
+import {
+  executarVerificarLimiteDenunciaPublica,
+  type VerificarLimiteDenunciaPayload,
+} from "./services/verificar_limite_denuncia_publica";
+import { executarReconciliarPagamentoSaas, type ReconciliarPagamentoSaasPayload } from "./saas/reconciliar_pagamento_saas";
+import { executarExpirarAssinaturasSaas } from "./saas/expirar_assinaturas_saas";
 import { criarHandlerWebhookSaas } from "./saas/saas_webhook_http";
 import { createPsicoNotificationService } from "./services/psico_notification_service";
 import {
@@ -397,6 +414,8 @@ export const reenviarNotificacaoDenuncia = onCall(
     }
     const service = createDenunciaNotificationService(db, waEnv);
 
+    await assertRateLimit(db, "reenviar_alerta", `${uid}_${denunciaId}`);
+
     const force = data.force === true;
     await service.processDenunciaNotification(denunciaId, { force });
 
@@ -493,9 +512,26 @@ export const reenviarEmailDenuncia = onCall(
 // Sem enforceAppCheck: fluxo público sem login; em dev o Web muitas vezes não tem
 // APP_CHECK_RECAPTCHA_SITE_KEY — com enforceAppCheck a callable falha como Unauthenticated.
 // Proteção: invoker público + lógica nas funções + Firestore/Storage.
+export const verificarLimiteDenunciaPublica = onCall(
+  { invoker: "public", region: "southamerica-east1" },
+  async (request) => {
+    assertCriticalAppCheck(request);
+    try {
+      const data = request.data as VerificarLimiteDenunciaPayload;
+      return await executarVerificarLimiteDenunciaPublica(db, data, callableClientIp(request));
+    } catch (e: unknown) {
+      if (e instanceof HttpsError) throw e;
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.error("verificarLimiteDenunciaPublica", { msg });
+      throw new HttpsError("internal", "Falha na verificação de limite.");
+    }
+  },
+);
+
 export const prepararUploadAnexoDenuncia = onCall(
   { invoker: "public" },
   async (request) => {
+    assertCriticalAppCheck(request);
     try {
       const data = request.data as PrepararUploadAnexoPayload;
       return await executarPrepararUploadAnexoDenuncia(db, data);
@@ -538,8 +574,14 @@ export const confirmarUploadAnexoDenuncia = onCall(
 export const consultarAcompanhamentoDenuncia = onCall(
   { invoker: "public" },
   async (request) => {
+    assertCriticalAppCheck(request);
     try {
       const data = request.data as ConsultarAcompanhamentoPayload;
+      await assertRateLimit(
+        db,
+        "psico_pin",
+        `${data.protocolo ?? ""}_${callableClientIp(request)}`,
+      );
       return await executarConsultarAcompanhamentoDenuncia(db, data);
     } catch (e: unknown) {
       if (e instanceof HttpsError) throw e;
@@ -553,13 +595,48 @@ export const consultarAcompanhamentoDenuncia = onCall(
   },
 );
 
+/** Cria sessão de apoio psicológico (PIN gerado no servidor). */
+export const criarPsicoSessaoPublica = onCall(
+  { invoker: "public", region: "southamerica-east1" },
+  async (request) => {
+    assertCriticalAppCheck(request);
+    try {
+      const data = request.data as CriarPsicoSessaoPublicaPayload;
+      return await executarCriarPsicoSessaoPublica(db, data, callableClientIp(request));
+    } catch (e: unknown) {
+      if (e instanceof HttpsError) throw e;
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.error("criarPsicoSessaoPublica", { msg });
+      throw new HttpsError("internal", "Falha ao abrir sessão de apoio.");
+    }
+  },
+);
+
+/** Chat visitante: estado, mensagens e envio via token de acesso (sem leitura direta no Firestore). */
+export const psicoChatVisitante = onCall(
+  { invoker: "public", region: "southamerica-east1" },
+  async (request) => {
+    assertCriticalAppCheck(request);
+    try {
+      const data = request.data as PsicoChatVisitantePayload;
+      return await executarPsicoChatVisitante(db, data, callableClientIp(request));
+    } catch (e: unknown) {
+      if (e instanceof HttpsError) throw e;
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.error("psicoChatVisitante", { msg });
+      throw new HttpsError("internal", "Falha no chat de apoio.");
+    }
+  },
+);
+
 /** Retorno anônimo à conversa de apoio psicológico (protocolo + PIN). */
 export const retornoPsicoSessao = onCall(
   { invoker: "public" },
   async (request) => {
+    assertCriticalAppCheck(request);
     try {
       const data = request.data as RetornoPsicoSessaoPayload;
-      return await executarRetornoPsicoSessao(db, data);
+      return await executarRetornoPsicoSessao(db, data, callableClientIp(request));
     } catch (e: unknown) {
       if (e instanceof HttpsError) throw e;
       const msg = e instanceof Error ? e.message : String(e);
@@ -577,9 +654,14 @@ export const psicoIaResponder = onCall(
     secrets: [GEMINI_API_KEY],
   },
   async (request) => {
+    assertCriticalAppCheck(request);
     try {
       const key = GEMINI_API_KEY.value();
       const data = request.data as PsicoIaResponderPayload;
+      const sid = data.sessionId?.trim() ?? "";
+      if (sid) {
+        await assertRateLimit(db, "psico_ia", `${sid}_${callableClientIp(request)}`);
+      }
       return await executarPsicoIaResponder(db, key, data);
     } catch (e: unknown) {
       if (e instanceof HttpsError) throw e;
@@ -618,7 +700,9 @@ export const registrarUsuarioAdminCipa = onCall(
     if (!request.auth?.uid) {
       throw new HttpsError("unauthenticated", "Faça login ou conclua o cadastro de e-mail antes.");
     }
+    assertCriticalAppCheck(request);
     try {
+      await assertRateLimit(db, "registrar_admin", `${request.auth.uid}_${callableClientIp(request)}`);
       const data = request.data as RegistrarUsuarioAdminPayload;
       return await executarRegistrarUsuarioAdminCipa(db, request.auth.uid, data);
     } catch (e: unknown) {
@@ -694,6 +778,7 @@ export const criarCheckoutSaas = onCall(
       throw new HttpsError("failed-precondition", "Projeto sem GCLOUD_PROJECT.");
     }
     try {
+      await assertRateLimit(db, "checkout_saas", `${request.auth.uid}_${callableClientIp(request)}`);
       const data = request.data as CriarCheckoutSaasPayload;
       return await executarCriarCheckoutSaas(
         db,
@@ -708,6 +793,47 @@ export const criarCheckoutSaas = onCall(
       logger.error("criarCheckoutSaas", { msg });
       throw new HttpsError("internal", "Não foi possível iniciar o checkout.");
     }
+  },
+);
+
+/** Reprocessa pagamento SaaS no Mercado Pago (admin/dono). */
+export const reconciliarPagamentoSaas = onCall(
+  {
+    invoker: "public",
+    region: "southamerica-east1",
+    secrets: [MERCADOPAGO_SAAS_ACCESS_TOKEN],
+  },
+  async (request) => {
+    if (!request.auth?.uid) {
+      throw new HttpsError("unauthenticated", "Login obrigatório.");
+    }
+    assertCriticalAppCheck(request);
+    try {
+      const data = request.data as ReconciliarPagamentoSaasPayload;
+      return await executarReconciliarPagamentoSaas(
+        db,
+        MERCADOPAGO_SAAS_ACCESS_TOKEN.value(),
+        request.auth.uid,
+        data,
+      );
+    } catch (e: unknown) {
+      if (e instanceof HttpsError) throw e;
+      const msg = e instanceof Error ? e.message : String(e);
+      logger.error("reconciliarPagamentoSaas", { msg });
+      throw new HttpsError("internal", "Falha ao reconciliar pagamento.");
+    }
+  },
+);
+
+/** Expira assinaturas Pro com `assinaturaExpiraEm` no passado. */
+export const expirarAssinaturasSaasDiario = onSchedule(
+  {
+    schedule: "0 6 * * *",
+    timeZone: "America/Sao_Paulo",
+    region: "southamerica-east1",
+  },
+  async () => {
+    await executarExpirarAssinaturasSaas(db);
   },
 );
 

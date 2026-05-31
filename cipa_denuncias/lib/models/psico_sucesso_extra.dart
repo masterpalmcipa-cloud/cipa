@@ -4,9 +4,12 @@ class PsicoSucessoExtra {
     required this.sessionId,
     required this.protocolo,
     required this.pinAcompanhamento,
+    required this.accessToken,
   });
 
   final String sessionId;
   final String protocolo;
   final String pinAcompanhamento;
+  /// Token de acesso ao chat (não vai na URL).
+  final String accessToken;
 }

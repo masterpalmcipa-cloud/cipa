@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:cloud_functions/cloud_functions.dart';
+
 import '../core/constants/app_constants.dart';
 import '../core/errors/app_exception.dart';
 import '../core/utils/pin_acompanhamento_utils.dart';
@@ -68,10 +70,12 @@ class DenunciaSubmitService {
   DenunciaSubmitService(
     this._denunciaRepo,
     this._anexoUpload,
+    this._functions,
   );
 
   final DenunciaRepository _denunciaRepo;
   final DenunciaAnexoUploadService _anexoUpload;
+  final FirebaseFunctions _functions;
 
   Future<DenunciaSubmitResult> enviar({
     required Empresa empresa,
@@ -106,6 +110,17 @@ class DenunciaSubmitService {
     if (emailAnonOpcional != null) {
       final ok = RegExp(r'^[^@]+@[^@]+\.[^@]+').hasMatch(emailAnonOpcional);
       if (!ok) throw const AppException('E-mail de contato opcional inválido.');
+    }
+
+    try {
+      await _functions.httpsCallable('verificarLimiteDenunciaPublica').call(<String, dynamic>{
+        'empresaId': empresa.id,
+        'empresaSlug': empresa.slug,
+      });
+    } on FirebaseFunctionsException catch (e) {
+      if (e.code == 'resource-exhausted') {
+        throw AppException(e.message ?? 'Muitas denúncias em pouco tempo. Tente mais tarde.');
+      }
     }
 
     // Não chamar getByProtocolo: o canal público não tem leitura em `denuncias` (firestore.rules).

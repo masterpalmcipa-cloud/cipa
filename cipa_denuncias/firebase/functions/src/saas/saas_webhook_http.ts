@@ -1,7 +1,7 @@
 import * as admin from "firebase-admin";
 
 import { validarAssinaturaWebhookMercadoPago } from "./mp_webhook_signature";
-import { processarPagamentoSaasSeAprovado } from "./saas_payment_apply";
+import { processarEventoWebhookPagamentoSaas } from "./saas_payment_apply";
 import { logger } from "../utils/logger";
 
 /** Request mínima (Express / Firebase HTTPS) — query alinhado ao ParsedQs do Express. */
@@ -15,6 +15,10 @@ interface WebhookReq {
 interface WebhookRes {
   status: (code: number) => WebhookRes;
   send: (body: string) => void;
+}
+
+function isFunctionsEmulator(): boolean {
+  return process.env.FUNCTIONS_EMULATOR === "true";
 }
 
 function extrairPaymentId(req: WebhookReq): string {
@@ -52,9 +56,6 @@ function headerOne(req: WebhookReq, name: string): string {
 
 /**
  * HTTP webhook Mercado Pago — somente cobrança SaaS MasterPalm (metadata saasEmpresaId).
- *
- * Se [getWebhookSecret] retornar segredo não vazio, valida `x-signature` (Mercado Pago).
- * Segredo vazio = comportamento legado (só confiança em id + fetch do pagamento na API MP).
  */
 export function criarHandlerWebhookSaas(
   db: admin.firestore.Firestore,
@@ -69,14 +70,22 @@ export function criarHandlerWebhookSaas(
       return;
     }
 
+    const paymentId = extrairPaymentId(r);
+    if (!paymentId) {
+      s.status(200).send("ok");
+      return;
+    }
+
     try {
-      const paymentId = extrairPaymentId(r);
-      if (!paymentId) {
-        s.status(200).send("ok");
+      const webhookSecret = getWebhookSecret?.().trim() ?? "";
+      const emulator = isFunctionsEmulator();
+
+      if (!webhookSecret && !emulator) {
+        logger.error("webhook_saas_secret_ausente_producao");
+        s.status(503).send("Webhook secret not configured");
         return;
       }
 
-      const webhookSecret = getWebhookSecret?.().trim() ?? "";
       if (webhookSecret) {
         const ok = validarAssinaturaWebhookMercadoPago({
           secret: webhookSecret,
@@ -88,7 +97,7 @@ export function criarHandlerWebhookSaas(
         });
         if (!ok) {
           logger.warn("webhook_saas_assinatura_invalida", { paymentId: paymentId.slice(0, 32) });
-          s.status(200).send("ok");
+          s.status(403).send("Invalid signature");
           return;
         }
       }
@@ -96,20 +105,23 @@ export function criarHandlerWebhookSaas(
       const token = getAccessToken();
       if (!token) {
         logger.warn("webhook_saas sem token configurado");
-        s.status(200).send("ok");
+        s.status(503).send("Payment provider not configured");
         return;
       }
 
-      const result = await processarPagamentoSaasSeAprovado(db, token, paymentId);
+      const result = await processarEventoWebhookPagamentoSaas(db, token, paymentId);
+      if (result.erro === "payment_fetch_failed") {
+        s.status(500).send("Payment fetch failed");
+        return;
+      }
       if (result.ignorado) {
         logger.info("webhook_saas_ignorado", { paymentId, motivo: result.ignorado });
       }
       s.status(200).send("ok");
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
-      logger.error("webhook_saas_erro", { msg });
-      // 200 evita reintentos agressivos que duplicam efeitos; idempotência cobre reprocesso manual.
-      s.status(200).send("ok");
+      logger.error("webhook_saas_erro", { paymentId, msg: msg.slice(0, 200) });
+      s.status(500).send("error");
     }
   };
 }

@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../models/empresa.dart';
-import '../../models/psico_sucesso_extra.dart';
 import '../../providers/providers.dart';
 import '../../widgets/common/error_display.dart';
 import '../../widgets/common/loading_view.dart';
@@ -37,15 +36,11 @@ class _PublicPsicoEntradaScreenState extends ConsumerState<PublicPsicoEntradaScr
     if (_criando) return;
     setState(() => _criando = true);
     try {
-      final result = await ref.read(psicoSessaoRepositoryProvider).criarSessao(empresa: empresa);
+      final result = await ref.read(psicoRetornoServiceProvider).criarSessao(empresaSlug: widget.slug);
       if (!mounted) return;
       context.go(
         '/d/${widget.slug}/apoio-psico/sucesso',
-        extra: PsicoSucessoExtra(
-          sessionId: result.sessionId,
-          protocolo: result.protocolo,
-          pinAcompanhamento: result.pinAcompanhamento,
-        ),
+        extra: result,
       );
     } on Exception catch (e) {
       if (mounted) {
@@ -60,13 +55,16 @@ class _PublicPsicoEntradaScreenState extends ConsumerState<PublicPsicoEntradaScr
     if (_retornando) return;
     setState(() => _retornando = true);
     try {
-      final id = await ref.read(psicoRetornoServiceProvider).validarRetorno(
+      final access = await ref.read(psicoRetornoServiceProvider).validarRetorno(
             empresaSlug: widget.slug,
             protocolo: _protocoloCtrl.text,
             pin: _pinCtrl.text,
           );
       if (!mounted) return;
-      context.go('/d/${widget.slug}/apoio-psico/chat/$id');
+      context.go(
+        '/d/${widget.slug}/apoio-psico/chat/${access.sessionId}',
+        extra: access,
+      );
     } on AppException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));

@@ -614,13 +614,43 @@ class _PlanoCard extends StatelessWidget {
   }
 }
 
-class _CobrancasTab extends ConsumerWidget {
+class _CobrancasTab extends ConsumerStatefulWidget {
   const _CobrancasTab({required this.df});
 
   final DateFormat df;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CobrancasTab> createState() => _CobrancasTabState();
+}
+
+class _CobrancasTabState extends ConsumerState<_CobrancasTab> {
+  bool _reconciliando = false;
+
+  Future<void> _reconciliar(String cobrancaId) async {
+    if (_reconciliando) return;
+    setState(() => _reconciliando = true);
+    try {
+      final res = await ref.read(saasBillingServiceProvider).reconciliarPagamento(cobrancaId: cobrancaId);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            res['jaProcessado'] == true
+                ? 'Pagamento já estava processado.'
+                : 'Reconciliação enviada. Atualize a página em instantes.',
+          ),
+        ),
+      );
+      ref.invalidate(_cobrancasSaasStreamProvider);
+    } on AppException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _reconciliando = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final async = ref.watch(_cobrancasSaasStreamProvider);
     return async.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -651,20 +681,27 @@ class _CobrancasTab extends ConsumerWidget {
             final c = list[i];
             final tipo = c['tipo'] as String? ?? '—';
             final status = c['status'] as String? ?? '—';
+            final cobrancaId = c['id'] as String? ?? '';
             final valor = c['valor'];
             final created = c['createdAt'];
+            final podeReconciliar = status == 'pendente' || status == 'pendente_mp';
             DateTime? dt;
             if (created is Timestamp) dt = created.toDate();
             return Card(
               child: ListTile(
                 title: Text(tipo, style: const TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: Text(dt != null ? df.format(dt) : '—'),
+                subtitle: Text(dt != null ? widget.df.format(dt) : '—'),
                 trailing: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text('R\$ $valor', style: const TextStyle(fontWeight: FontWeight.w700)),
                     Text(status, style: Theme.of(context).textTheme.bodySmall),
+                    if (podeReconciliar && cobrancaId.isNotEmpty)
+                      TextButton(
+                        onPressed: _reconciliando ? null : () => _reconciliar(cobrancaId),
+                        child: const Text('Reconciliar'),
+                      ),
                   ],
                 ),
               ),

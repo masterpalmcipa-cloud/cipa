@@ -1,6 +1,8 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
 import '../core/errors/app_exception.dart';
+import '../models/psico_chat_access.dart';
+import '../models/psico_sucesso_extra.dart';
 
 class PsicoRetornoService {
   PsicoRetornoService(this._functions);
@@ -9,8 +11,8 @@ class PsicoRetornoService {
 
   static const _prefix = '[Apoio psicológico]';
 
-  /// Valida protocolo + PIN no backend e devolve o id da sessão.
-  Future<String> validarRetorno({
+  /// Valida protocolo + PIN no backend e devolve sessão + token de acesso.
+  Future<PsicoChatAccess> validarRetorno({
     required String empresaSlug,
     required String protocolo,
     required String pin,
@@ -46,10 +48,48 @@ class PsicoRetornoService {
     }
 
     final id = map['sessionId'] as String?;
-    if (id == null || id.isEmpty) {
+    final token = map['accessToken'] as String?;
+    if (id == null || id.isEmpty || token == null || token.isEmpty) {
       throw AppException('$_prefix Resposta inválida do servidor.');
     }
-    return id;
+    return PsicoChatAccess(sessionId: id, accessToken: token);
+  }
+
+  /// Cria sessão nova via backend (PIN gerado no servidor).
+  Future<PsicoSucessoExtra> criarSessao({
+    required String empresaSlug,
+    String? denunciaId,
+  }) async {
+    final slug = empresaSlug.trim();
+    if (slug.isEmpty) throw AppException('$_prefix Canal inválido.');
+
+    final callable = _functions.httpsCallable('criarPsicoSessaoPublica');
+    final raw = await callable.call(<String, dynamic>{
+      'empresaSlug': slug,
+      if (denunciaId != null && denunciaId.trim().isNotEmpty) 'denunciaId': denunciaId.trim(),
+    }).catchError((Object e) {
+      if (e is FirebaseFunctionsException) {
+        throw AppException('$_prefix ${_mensagemFunctions(e.message, e.code)}');
+      }
+      throw AppException('$_prefix $e');
+    });
+
+    final map = Map<Object?, Object?>.from(raw.data as Map);
+    if (map['ok'] != true) throw AppException('$_prefix Servidor retornou ok != true.');
+
+    final sessionId = map['sessionId'] as String? ?? '';
+    final protocolo = map['protocolo'] as String? ?? '';
+    final pin = map['pinAcompanhamento'] as String? ?? '';
+    final token = map['accessToken'] as String? ?? '';
+    if (sessionId.isEmpty || protocolo.isEmpty || pin.isEmpty || token.isEmpty) {
+      throw AppException('$_prefix Resposta incompleta do servidor.');
+    }
+    return PsicoSucessoExtra(
+      sessionId: sessionId,
+      protocolo: protocolo,
+      pinAcompanhamento: pin,
+      accessToken: token,
+    );
   }
 
   static String _mensagemFunctions(String? message, String? code) {
