@@ -9,6 +9,7 @@ import '../../core/compliance/compliance_dashboard_metrics.dart';
 import '../../core/utils/date_utils.dart';
 import '../../models/denuncia.dart';
 import '../../models/enums.dart';
+import '../../models/psico_sessao.dart';
 import '../../models/usuario_admin.dart';
 import '../../providers/providers.dart';
 import '../../widgets/common/admin_drawer.dart';
@@ -17,6 +18,13 @@ import '../../widgets/common/priority_badge.dart';
 import '../../widgets/common/status_chip.dart';
 import '../../widgets/common/email_verification_required_panel.dart';
 import '../../widgets/common/user_facing_async_error.dart';
+
+/// Sessões de apoio psicológico para indicadores do painel (somente leitura).
+final _dashboardPsicoSessoesProvider = StreamProvider.autoDispose<List<PsicoSessao>>((ref) {
+  final u = ref.watch(currentUsuarioAdminProvider).valueOrNull;
+  if (u == null || u.empresaId.isEmpty) return Stream.value(const []);
+  return ref.watch(psicoSessaoRepositoryProvider).streamSessoesAdmin(u.empresaId);
+});
 
 class AdminDashboardScreen extends ConsumerStatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -33,10 +41,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     final async = ref.watch(denunciasDashboardSampleProvider);
     final usuario = ref.watch(currentUsuarioAdminProvider).valueOrNull;
     final aggWin = ref.watch(complianceAggregatedWindowsProvider(_periodo));
+    final psicoAsync = ref.watch(_dashboardPsicoSessoesProvider);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Painel'),
+        title: const Text('Início'),
         actions: [
           IconButton(
             onPressed: () {
@@ -65,7 +74,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       ),
       drawer: AdminDrawer(usuario: usuario),
       body: async.when(
-        data: (list) => _buildBody(context, list, usuario, aggWin),
+        data: (list) => _buildBody(context, list, usuario, aggWin, psicoAsync),
         loading: () => const LoadingView(message: 'Carregando dados…'),
         error: (e, _) {
           final u = FirebaseAuth.instance.currentUser;
@@ -96,6 +105,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
     List<Denuncia> list,
     UsuarioAdmin? usuario,
     AsyncValue<ComplianceAggregatedWindows> aggWinAsync,
+    AsyncValue<List<PsicoSessao>> psicoAsync,
   ) {
     final now = DateTime.now();
     final w = ComplianceDashboardMetrics.windowForFilter(_periodo, now);
@@ -158,6 +168,31 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
 
     final trialBanner =
         usuario != null && usuario.emPeriodoTrialGratis && usuario.trialFim != null;
+    final planoVencido =
+        (usuario?.assinaturaStatus ?? '').trim().toLowerCase() == 'vencida';
+
+    final quickAbertas = list.where((d) => d.status == StatusDenuncia.recebida).length;
+    final quickEmAnalise = list
+        .where(
+          (d) =>
+              d.status == StatusDenuncia.triagem ||
+              d.status == StatusDenuncia.emAnalise ||
+              d.status == StatusDenuncia.emInvestigacao ||
+              d.status == StatusDenuncia.aguardandoDecisao,
+        )
+        .length;
+    final quickConcluidas = list
+        .where(
+          (d) => d.status == StatusDenuncia.concluida || d.status == StatusDenuncia.resolvida,
+        )
+        .length;
+    final psicoList = psicoAsync.valueOrNull ?? const <PsicoSessao>[];
+    final psicoAtivas = psicoList
+        .where(
+          (s) =>
+              s.status == PsicoSessaoStatus.aberta || s.status == PsicoSessaoStatus.emAtendimento,
+        )
+        .length;
 
     final recent = [...list]..sort((a, b) {
         final da = a.createdAt ?? DateTime(1970);
@@ -177,62 +212,109 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
       onRefresh: () async {
         ref.invalidate(denunciasDashboardSampleProvider);
         ref.invalidate(complianceAggregatedWindowsProvider(_periodo));
+        ref.invalidate(_dashboardPsicoSessoesProvider);
       },
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
         children: [
-          Text(
-            'Visão geral',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600),
+          _HomeHeader(
+            usuario: usuario,
+            onPrimaryAction: () => context.push('/admin/denuncias'),
           ),
-          const SizedBox(height: 4),
-          Text(
-            agActive != null
-                ? 'Painel de compliance — totais via agregação server-side (sem teto de $kDashboardDenunciasSampleCap para o período).'
-                : 'Painel de compliance — leitura gerencial sobre a amostra sincronizada (máx. $kDashboardDenunciasSampleCap).',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-          ),
-          if (trialBanner) ...[
-            const SizedBox(height: 12),
-            Card(
-              color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.45),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.schedule_outlined, color: Theme.of(context).colorScheme.primary),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Período de teste: termina em ${formatDateTimePt(usuario.trialFim)}. '
-                            'Após essa data, é necessário concluir a assinatura (Mercado Pago) em Assinatura MasterPalm para manter o acesso operacional.',
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          TextButton(
-                            onPressed: () => context.push('/admin/assinatura'),
-                            child: const Text('Abrir assinatura e planos'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
           const SizedBox(height: 16),
-          Text(
-            'Período das métricas',
-            style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          if (planoVencido) ...[
+            _AlertBanner(
+              icon: Icons.warning_amber_rounded,
+              color: Theme.of(context).colorScheme.errorContainer,
+              iconColor: Theme.of(context).colorScheme.error,
+              title: 'Assinatura vencida',
+              message:
+                  'Renove seu plano para continuar registrando denúncias, apoio psicológico e relatórios.',
+              actionLabel: usuario?.podeAdministrarTenant == true ? 'Renovar plano' : null,
+              onAction: usuario?.podeAdministrarTenant == true
+                  ? () => context.push('/admin/assinatura')
+                  : null,
+            ),
+            const SizedBox(height: 12),
+          ],
+          if (trialBanner) ...[
+            _AlertBanner(
+              icon: Icons.schedule_outlined,
+              color: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.55),
+              iconColor: Theme.of(context).colorScheme.primary,
+              title: 'Período de teste ativo',
+              message: _trialDaysMessage(usuario),
+              actionLabel: usuario.podeAdministrarTenant ? 'Ver planos' : null,
+              onAction:
+                  usuario.podeAdministrarTenant ? () => context.push('/admin/assinatura') : null,
+            ),
+            const SizedBox(height: 12),
+          ],
+          _QuickStatsStrip(
+            abertas: quickAbertas,
+            emAnalise: quickEmAnalise,
+            concluidas: quickConcluidas,
+            psicoAtivas: psicoAtivas,
+            planoLabel: _planStatusLabel(usuario),
           ),
-          const SizedBox(height: 8),
-          Wrap(
+          const SizedBox(height: 20),
+          Text(
+            'Acesso rápido',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 10),
+          _QuickActionsGrid(
+            usuario: usuario,
+            onCanalPublico: usuario == null || usuario.empresaId.isEmpty
+                ? null
+                : () async {
+                    final e = await ref.read(empresaRepositoryProvider).getById(usuario.empresaId);
+                    if (!context.mounted) return;
+                    final slug = e?.slug.trim() ?? '';
+                    if (slug.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Configure o slug da empresa antes de abrir o canal público.'),
+                        ),
+                      );
+                      return;
+                    }
+                    context.push('/d/$slug');
+                  },
+          ),
+          const SizedBox(height: 20),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ExpansionTile(
+              initiallyExpanded: false,
+              tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              title: Text(
+                'Métricas e compliance',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                agActive != null
+                    ? 'Totais agregados do período selecionado'
+                    : 'Baseado na amostra recente (até $kDashboardDenunciasSampleCap registros)',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              children: [
+                Text(
+                  'Gerencie denúncias, acompanhe casos e mantenha sua empresa em conformidade.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Período das métricas',
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
             spacing: 8,
             runSpacing: 8,
             children: DashboardPeriodFilter.values.map((f) {
@@ -243,23 +325,23 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 onSelected: (_) => setState(() => _periodo = f),
               );
             }).toList(),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            periodoLabel,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Resumo do período',
+                const SizedBox(height: 6),
+                Text(
+                  periodoLabel,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Resumo do período',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 4),
@@ -408,60 +490,20 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: usuario == null || usuario.empresaId.isEmpty
-                ? null
-                : () async {
-                    final e = await ref.read(empresaRepositoryProvider).getById(usuario.empresaId);
-                    if (!context.mounted) return;
-                    final slug = e?.slug.trim() ?? '';
-                    if (slug.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Configure o slug da empresa antes de abrir o canal público.'),
-                        ),
-                      );
-                      return;
-                    }
-                    context.push('/d/$slug');
-                  },
-            icon: const Icon(Icons.post_add_outlined),
-            label: const Text('Nova denúncia (canal público)'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 48),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          FilledButton.tonalIcon(
-            onPressed: () => context.push('/admin/denuncias'),
-            icon: const Icon(Icons.list_alt),
-            label: const Text('Ver todas as denúncias'),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(double.infinity, 48),
-              alignment: Alignment.center,
-            ),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => context.push('/admin/apoio-psico'),
-            icon: const Icon(Icons.psychology_outlined),
-            label: const Text('Apoio psicológico (sessões)'),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 48),
-            ),
-          ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           Row(
             children: [
               Text(
-                'Recentes',
+                'Denúncias recentes',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
               const Spacer(),
               TextButton(
                 onPressed: () => context.push('/admin/denuncias'),
-                child: const Text('Abrir lista'),
+                child: const Text('Ver todas'),
               ),
             ],
           ),
@@ -469,13 +511,31 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
           if (recent.isEmpty)
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'Nenhuma denúncia ainda.',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.inbox_outlined,
+                      size: 48,
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Nenhuma denúncia por aqui ainda',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Compartilhe o canal público com sua equipe ou abra o formulário de teste.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
                 ),
               ),
             )
@@ -628,6 +688,457 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 ),
           ),
       ],
+    );
+  }
+
+  static String _trialDaysMessage(UsuarioAdmin usuario) {
+    final fim = usuario.trialFim;
+    if (fim == null) {
+      return 'Escolha um plano em Assinatura para manter o acesso após o teste.';
+    }
+    final dias = fim.difference(DateTime.now()).inDays;
+    final quando = formatDateTimePt(fim);
+    if (dias <= 0) {
+      return 'Seu teste termina hoje ($quando). Ative um plano para continuar usando o sistema.';
+    }
+    return 'Faltam $dias dia(s) de teste (até $quando). Depois disso, ative um plano pago.';
+  }
+
+  static String _planStatusLabel(UsuarioAdmin? usuario) {
+    if (usuario == null) return 'Plano';
+    final st = (usuario.assinaturaStatus ?? '').trim().toLowerCase();
+    final plano = (usuario.planoContrato ?? 'free').trim().toLowerCase();
+    if (st == 'vencida') return 'Vencido';
+    if (st == 'em_trial' && usuario.trialFim != null) {
+      final d = usuario.trialFim!.difference(DateTime.now()).inDays;
+      return d > 0 ? 'Teste · $d d' : 'Teste';
+    }
+    if (st == 'ativa') return 'Ativo · ${_planoCurto(plano)}';
+    if (st == 'gratuito') return 'Gratuito';
+    if (plano == 'pendente_escolha' || st == 'pendente_escolha') return 'Escolher plano';
+    return _planoCurto(plano);
+  }
+
+  static String _planoCurto(String plano) {
+    switch (plano) {
+      case 'mensal':
+        return 'Mensal';
+      case 'trimestral':
+        return 'Trimestral';
+      case 'anual':
+        return 'Anual';
+      case 'free':
+        return 'Free';
+      default:
+        return plano.isEmpty ? 'Plano' : plano;
+    }
+  }
+}
+
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader({
+    required this.usuario,
+    required this.onPrimaryAction,
+  });
+
+  final UsuarioAdmin? usuario;
+  final VoidCallback onPrimaryAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final nome = usuario?.nome.trim() ?? '';
+    final primeiro = nome.isEmpty ? '' : nome.split(RegExp(r'\s+')).first;
+    final h = DateTime.now().hour;
+    final saudacao = h < 12
+        ? 'Bom dia'
+        : h < 18
+            ? 'Boa tarde'
+            : 'Boa noite';
+    final linhaSaudacao = primeiro.isEmpty ? saudacao : '$saudacao, $primeiro';
+
+    return Card(
+      elevation: 0,
+      color: theme.colorScheme.primaryContainer.withValues(alpha: 0.35),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final wide = c.maxWidth >= 640;
+            final textCol = Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'MasterPalm CIPA',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  linhaSaudacao,
+                  style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Gerencie denúncias, acompanhe casos e mantenha sua empresa em conformidade.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    _PlanChip(label: _AdminDashboardScreenState._planStatusLabel(usuario)),
+                    if (usuario != null && !usuario!.ativo)
+                      const _PlanChip(label: 'Usuário inativo', warning: true),
+                  ],
+                ),
+              ],
+            );
+            final action = FilledButton.icon(
+              onPressed: onPrimaryAction,
+              icon: const Icon(Icons.list_alt_rounded),
+              label: const Text('Ver denúncias'),
+            );
+            if (!wide) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [textCol, const SizedBox(height: 16), action],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: textCol),
+                const SizedBox(width: 16),
+                action,
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _PlanChip extends StatelessWidget {
+  const _PlanChip({required this.label, this.warning = false});
+
+  final String label;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: warning
+            ? theme.colorScheme.errorContainer
+            : theme.colorScheme.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6)),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _AlertBanner extends StatelessWidget {
+  const _AlertBanner({
+    required this.icon,
+    required this.color,
+    required this.iconColor,
+    required this.title,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final Color color;
+  final Color iconColor;
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: color,
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: iconColor),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text(message, style: Theme.of(context).textTheme.bodyMedium),
+                  if (actionLabel != null && onAction != null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(onPressed: onAction, child: Text(actionLabel!)),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickStatsStrip extends StatelessWidget {
+  const _QuickStatsStrip({
+    required this.abertas,
+    required this.emAnalise,
+    required this.concluidas,
+    required this.psicoAtivas,
+    required this.planoLabel,
+  });
+
+  final int abertas;
+  final int emAnalise;
+  final int concluidas;
+  final int psicoAtivas;
+  final String planoLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, c) {
+        final cols = c.maxWidth >= 900 ? 5 : c.maxWidth >= 520 ? 3 : 2;
+        final stats = [
+          _StatItem(Icons.mark_email_unread_outlined, 'Novas', abertas, null),
+          _StatItem(Icons.manage_search_outlined, 'Em análise', emAnalise, null),
+          _StatItem(Icons.task_alt_outlined, 'Concluídas', concluidas, null),
+          _StatItem(Icons.psychology_outlined, 'Apoio ativo', psicoAtivas, null),
+          _StatItem(Icons.verified_outlined, 'Plano', 0, planoLabel),
+        ];
+        return GridView.count(
+          crossAxisCount: cols,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
+          childAspectRatio: cols >= 5 ? 1.35 : 1.15,
+          children: stats.map((s) => _StatCard(item: s)).toList(),
+        );
+      },
+    );
+  }
+}
+
+class _StatItem {
+  const _StatItem(this.icon, this.label, this.count, this.textOverride);
+
+  final IconData icon;
+  final String label;
+  final int count;
+  final String? textOverride;
+}
+
+class _StatCard extends StatelessWidget {
+  const _StatCard({required this.item});
+
+  final _StatItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(item.icon, size: 22, color: theme.colorScheme.primary),
+            const Spacer(),
+            Text(
+              item.textOverride ?? '${item.count}',
+              style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              item.label,
+              style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionsGrid extends StatelessWidget {
+  const _QuickActionsGrid({
+    required this.usuario,
+    required this.onCanalPublico,
+  });
+
+  final UsuarioAdmin? usuario;
+  final Future<void> Function()? onCanalPublico;
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = <_ActionTile>[
+      _ActionTile(
+        icon: Icons.qr_code_2_outlined,
+        title: 'Canal público',
+        subtitle: 'Link e formulário para colaboradores',
+        onTap: onCanalPublico == null ? null : () => onCanalPublico!(),
+        primary: true,
+      ),
+      _ActionTile(
+        icon: Icons.list_alt_rounded,
+        title: 'Denúncias',
+        subtitle: 'Lista e detalhes dos casos',
+        onTap: () => context.push('/admin/denuncias'),
+      ),
+      _ActionTile(
+        icon: Icons.psychology_outlined,
+        title: 'Apoio psicológico',
+        subtitle: 'Sessões anônimas da equipe',
+        onTap: () => context.push('/admin/apoio-psico'),
+      ),
+      _ActionTile(
+        icon: Icons.assessment_outlined,
+        title: 'Relatórios',
+        subtitle: 'Compliance e visão executiva',
+        onTap: () => context.push('/admin/relatorio-consolidado'),
+      ),
+      if (usuario?.podeAdministrarTenant == true)
+        _ActionTile(
+          icon: Icons.workspace_premium_outlined,
+          title: 'Assinatura',
+          subtitle: 'Plano, cobrança e filiais',
+          onTap: () => context.push('/admin/assinatura'),
+        ),
+      _ActionTile(
+        icon: Icons.settings_outlined,
+        title: 'Configurações',
+        subtitle: 'Empresa, integrações e equipe',
+        onTap: () => context.push('/admin/configuracao'),
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        final cols = c.maxWidth >= 900 ? 3 : c.maxWidth >= 560 ? 2 : 1;
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: cols == 1 ? 2.6 : 1.45,
+          ),
+          itemCount: actions.length,
+          itemBuilder: (_, i) => _ActionCard(tile: actions[i]),
+        );
+      },
+    );
+  }
+}
+
+class _ActionTile {
+  const _ActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+  final bool primary;
+}
+
+class _ActionCard extends StatelessWidget {
+  const _ActionCard({required this.tile});
+
+  final _ActionTile tile;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final enabled = tile.onTap != null;
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      color: tile.primary
+          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.4)
+          : null,
+      child: InkWell(
+        onTap: tile.onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.12),
+                child: Icon(
+                  tile.icon,
+                  color: enabled ? theme.colorScheme.primary : theme.colorScheme.outline,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      tile.title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: enabled ? null : theme.colorScheme.outline,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tile.subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: enabled ? theme.colorScheme.onSurfaceVariant : theme.colorScheme.outline,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
